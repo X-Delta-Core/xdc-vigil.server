@@ -9,7 +9,8 @@ plugins {
 android {
     namespace = "com.xdeltacore.vigil"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // vigil_bridge (Rust, built by Cargokit) asks for NDK 27; NDKs are backward compatible.
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -25,7 +26,8 @@ android {
         applicationId = "com.xdeltacore.vigil"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Android 6.0: the QR scanner's camera library (androidx.camera 1.5) requires API 23.
+        minSdk = 23
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

@@ -25,7 +25,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
@@ -51,7 +51,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
@@ -77,7 +77,7 @@ jobs:
           & $iscc /DAppVersion=0.0.0 '/DSourceDir=..\..\build\windows\x64\runner\Debug' windows\installer\vigil.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not (Test-Path build\installer\Vigil-Setup-x64.exe)) { throw 'installer not produced' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: vigil-windows-debug
           path: |
@@ -92,10 +92,10 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -112,7 +112,7 @@ jobs:
         run: flutter_rust_bridge_codegen generate
       # Cargokit adds the Android Rust targets with rustup and uses the runner's NDK.
       - run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: vigil-android-debug
           path: app/build/app/outputs/flutter-apk/app-debug.apk
@@ -125,7 +125,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
@@ -150,7 +150,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
