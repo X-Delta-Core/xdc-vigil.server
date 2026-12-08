@@ -37,7 +37,9 @@ pub const MAX_ASSET: u64 = 512 * 1024 * 1024;
 /// Release public keys (base64url, 32 bytes). Generate the pair with `python scripts/release.py keygen`, keep
 /// the private half in the `VIGIL_RELEASE_KEY` GitHub secret and put the public half here. While this list is
 /// empty, release builds refuse every update with "no release key pinned".
-pub const RELEASE_KEYS: &[&str] = &[];
+pub const RELEASE_KEYS: &[&str] = &[
+    "Smair0F9FbXwqdZKp01Shp4ae5WWpcWBJORWnD4IVNY", // release key 1 (2026-12-08); the private half is the VIGIL_RELEASE_KEY secret
+];
 
 /// Debug builds also accept the local development key, set at compile time with the environment variable
 /// `VIGIL_DEV_UPDATE_KEY` (public key, base64url). Release builds ignore it.

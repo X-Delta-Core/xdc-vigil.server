@@ -117,7 +117,8 @@ jobs:
       - run: flutter pub get
       - run: flutter_rust_bridge_codegen generate
       # Tests run in flutter.yml on the same push; the release only builds and packages.
-      - run: flutter build windows --release
+      - run: bash ../scripts/ci-annotate.sh 'flutter build windows' flutter build windows --release
+        shell: bash
       - name: Authenticode certificate (optional)
         id: cert
         shell: pwsh
@@ -187,7 +188,8 @@ jobs:
       - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
       - run: flutter pub get
       - run: flutter_rust_bridge_codegen generate
-      - run: flutter build macos --release
+      - run: bash ../scripts/ci-annotate.sh 'flutter build macos' flutter build macos --release
+        shell: bash
       - name: Developer ID signing and notarization (optional)
         env:
           P12: ${{ secrets.APPLE_CERT_P12_BASE64 }}
@@ -311,6 +313,11 @@ jobs:
 
   publish:
     needs: [preflight, windows, macos, android]
+    # Protótipo: publica o que compilou (p.ex. só o APK quando o Windows ou o macOS falham). Versões assinadas: tudo ou nada.
+    if: >-
+      always() && needs.preflight.result == 'success' && (
+        (needs.preflight.outputs.channel == 'prototype' && (needs.android.result == 'success' || needs.windows.result == 'success' || needs.macos.result == 'success'))
+        || (needs.windows.result == 'success' && needs.macos.result == 'success' && needs.android.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -328,11 +335,16 @@ jobs:
           merge-multiple: true
       - run: python -m pip install --disable-pip-version-check 'cryptography>=42,<47'
       - name: Expected files
+        env:
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
+          missing=0
           for f in Vigil-Setup-x64.exe Vigil-macOS.dmg vigil-android.apk vigil-windows-x64.zip vigil-macos-universal.zip; do
-            test -s "dist/$f" || { echo "missing dist/$f"; exit 1; }
+            test -s "dist/$f" || { echo "missing dist/$f"; missing=1; }
           done
           ls -l dist
+          # um protótipo sai com o que compilou; uma versão assinada precisa de todos os ficheiros
+          if [ "$missing" = 1 ] && [ "$CHANNEL" != prototype ]; then exit 1; fi
       - name: Update manifest (signed when the release key exists)
         env:
           VIGIL_RELEASE_KEY: ${{ secrets.VIGIL_RELEASE_KEY }}

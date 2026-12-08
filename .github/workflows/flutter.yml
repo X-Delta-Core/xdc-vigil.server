@@ -42,7 +42,8 @@ jobs:
       - name: Bridge crate builds
         run: cargo check --manifest-path rust/Cargo.toml
       - run: flutter analyze
-      - run: flutter test
+      - run: bash ../scripts/ci-annotate.sh 'flutter test' flutter test
+        shell: bash
 
   windows:
     runs-on: windows-latest
@@ -66,8 +67,10 @@ jobs:
       - name: Generate Rust bindings
         run: flutter_rust_bridge_codegen generate
       # Also runs the Windows-only updater tests (install script swap and start-up check).
-      - run: flutter test
-      - run: flutter build windows --debug
+      - run: bash ../scripts/ci-annotate.sh 'flutter test' flutter test
+        shell: bash
+      - run: bash ../scripts/ci-annotate.sh 'flutter build windows' flutter build windows --debug
+        shell: bash
       # Validates windows/installer/vigil.iss on every change (the release workflow builds the real one).
       - name: Installer script compiles
         shell: pwsh
@@ -139,7 +142,8 @@ jobs:
       - run: flutter pub get
       - name: Generate Rust bindings
         run: flutter_rust_bridge_codegen generate
-      - run: flutter test
+      - run: bash ../scripts/ci-annotate.sh 'flutter test' flutter test
+        shell: bash
       - name: Build iOS (debug, unsigned)
         run: flutter build ios --debug --no-codesign
 
@@ -164,6 +168,7 @@ jobs:
       - run: flutter pub get
       - name: Generate Rust bindings
         run: flutter_rust_bridge_codegen generate
-      - run: flutter test
+      - run: bash ../scripts/ci-annotate.sh 'flutter test' flutter test
+        shell: bash
       - name: Build macOS (debug, ad-hoc signed by Xcode)
         run: flutter build macos --debug
