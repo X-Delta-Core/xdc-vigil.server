@@ -87,6 +87,7 @@ class AppState extends ChangeNotifier {
         core.summary(s).then((v) {
           summaries[s.id] = v;
           errors.remove(s.id);
+          unreachable.remove(s.id);
           // Keel reports the machine type with every summary; keep the latest so the photo is right offline.
           if (!v.hardware.isUnknown && v.hardware.toJson().toString() != s.hardware.toJson().toString()) {
             s.hardware = v.hardware;
@@ -94,6 +95,11 @@ class AppState extends ChangeNotifier {
           }
         }).catchError((Object e) {
           errors[s.id] = e.toString();
+          if (e is VigilException && e.unreachable) {
+            unreachable.add(s.id);
+          } else {
+            unreachable.remove(s.id);
+          }
         }),
     ]);
     notifyListeners();
@@ -120,6 +126,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     account?.syncSoon();
   }
+
+  /// Servers whose last refresh did not reach them at all (no connection), as opposed to an error answer.
+  final Set<String> unreachable = {};
+
+  /// Unreachable and on a private network (Tailscale, LAN, VPN): this device is probably not on that network.
+  bool offPrivateNetwork(PairedServer s) => unreachable.contains(s.id) && core.networkKind(s.url) != NetworkKind.public;
 
   Health healthOf(PairedServer s) =>
       errors.containsKey(s.id) ? Health.unknown : summaries[s.id]?.health ?? Health.unknown;

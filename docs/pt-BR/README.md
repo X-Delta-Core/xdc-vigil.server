@@ -38,10 +38,21 @@
 - **Protótipo, ainda sem assinatura de código.** Por isso o Windows, o macOS e o Android mostram um aviso na primeira instalação. O SHA-256 de cada arquivo está em `vigil-update.json`, publicado com cada versão e assinado pela X Delta Core.
 - **As atualizações chegam dentro do app, assinadas.** O Windows as instala sozinho e o Android as entrega ao instalador do sistema. No macOS, o Vigil abre a página da versão, porque o app roda na sandbox da Apple. O app para iPhone vai se atualizar pela App Store. Os detalhes estão na [arquitetura](architecture.md#updates).
 
+<a name="before-you-start"></a>
+### Antes de começar: Tailscale
+
+O Vigil conversa com os seus servidores **só por uma rede privada**, nunca pela internet pública: o Keel recusa pedidos do Vigil que não venham de uma, mesmo quando estão assinados corretamente. O seu celular e o seu computador precisam estar na mesma rede privada que o servidor. O **Tailscale** é a recomendada:
+
+1. **No servidor**, no Keel: abra **Configurações → Vigil**, depois **Rede privada da aplicação** (a rede privada do app), escolha **Tailscale** e cole uma auth key da sua conta Tailscale. O Keel instala o Tailscale, entra na sua tailnet e ativa o HTTPS dentro dela. O instalador do servidor Keel pode fazer o mesmo quando recebe uma chave.
+2. **No celular e no computador**: instale o [Tailscale](https://tailscale.com/download) e faça login com a **mesma conta** (a mesma tailnet).
+3. **Pareie como de costume.** O endereço no código do Keel passa a ser o endereço privado do servidor (por exemplo `https://server.your-tailnet.ts.net`).
+
+NetBird, ZeroTier, a mesma rede local ou outra VPN (WireGuard, Headscale) também funcionam; escolha-a na mesma configuração do Keel. Antes de você ler ou colar um código, o Vigil mostra uma lista de verificação curta. Se um dispositivo estiver fora da rede, o app diz "Fora da rede privada. Ligue o Tailscale…" (fora da rede privada, ligue o Tailscale) e oferece um botão para abrir o Tailscale, ou para baixá-lo.
+
 <a name="what-it-is"></a>
 <img src="../assets/v1/sec-01-br.svg" width="100%" alt="01 — O que é"/>
 
-**O Vigil é o app companheiro do [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server).** No computador (macOS e Windows) ele fica no notch da câmera, ou numa pequena cápsula preta no topo da tela, com um símbolo por servidor. No celular (Android primeiro, iOS depois) é um app com a frota, os alertas, os túneis e as ações rápidas. Os dois respondem a uma pergunta, muitas vezes por dia: *está tudo bem com o que eu tenho em produção?*
+**O Vigil é o app companheiro do [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server).** No computador (macOS e Windows) ele não tem uma janela comum: fica no notch da câmera, ou numa pequena cápsula preta no topo da tela, com um símbolo por servidor; passe o mouse para ver uma legenda, clique ou pressione Ctrl+Alt+V para abrir a gaveta da frota. No celular (Android primeiro, iOS depois) é um app com a frota, os alertas, os túneis e as ações rápidas. Os dois respondem a uma pergunta, muitas vezes por dia: *está tudo bem com o que eu tenho em produção?*
 
 Ele é feito para quem roda um ou vários servidores com o XDC Keel, como desenvolvedores, agências e equipes de TI, e que hoje precisa abrir o navegador, chegar ao painel e fazer login só para ver se um servidor está bem.
 
@@ -58,7 +69,7 @@ Ele é feito para quem roda um ou vários servidores com o XDC Keel, como desenv
 
 <img src="../assets/v1/screen-server-br.svg" width="100%" alt="A página do servidor: anéis e imagem da máquina, estado, sistema e tempo ligado; ações Abrir Keel, Túnel e Terminal; abas Desempenho, Discos, Acessos, Serviços e Ações; uma confirmação que diz que a ação vai para o log de auditoria do Keel."/>
 
-<img src="../assets/v1/screen-fleet-br.svg" width="100%" alt="Análise da frota na janela principal: indicadores, uma tabela comparativa de todas as máquinas com barras de CPU, memória e disco, uma previsão de disco e uma tendência de CPU, em 24 horas, 7 ou 30 dias."/>
+<img src="../assets/v1/screen-fleet-br.svg" width="100%" alt="Análise da frota, aberta a partir da gaveta: indicadores, uma tabela comparativa de todas as máquinas com barras de CPU, memória e disco, uma previsão de disco e uma tendência de CPU, em 24 horas, 7 ou 30 dias (os períodos estão previstos)."/>
 
 <img src="../assets/v1/screen-mobile-br.svg" width="100%" alt="O app no celular: a aba Frota com a máquina que precisa de atenção em anéis grandes, e a tela de pareamento com o código de seis dígitos para comparar com o do Keel."/>
 
@@ -71,7 +82,7 @@ O design (cores, tipografia, os símbolos do notch, os anéis e as fotos das má
 
 <img src="../assets/v1/flow-pairing-br.svg" width="100%" alt="Fluxo de pareamento: oferta no Keel, leitura e solicitação no celular, verificação da assinatura do Keel, aprovação humana no Keel, delegação ao computador ou um código colado nele."/>
 
-1. **Oferta, no Keel.** Em **Configurações → Vigil**, um administrador digita de novo a senha e o código 2FA (o Keel exige o 2FA ativado para isso) e escolhe o papel do dispositivo (operador ou administrador). O Keel mostra um QR code válido por **120 segundos** e que pode ser usado **uma vez**.
+1. **Oferta, no Keel.** Depois que a rede privada estiver configurada (veja [Antes de começar](#before-you-start)), em **Configurações → Vigil** um administrador digita de novo a senha e o código 2FA (o Keel exige o 2FA ativado para isso) e escolhe o papel do dispositivo (operador ou administrador). O Keel mostra um QR code válido por **120 segundos** e que pode ser usado **uma vez**.
 2. **Ler e solicitar, no celular.** O QR code leva o endereço do painel, o token de uso único e a **chave pública de identidade do Keel**. O celular fixa essa chave antes de qualquer tráfego de rede, para que um proxy no meio não possa se passar pelo Keel. Ele envia sua própria chave pública Ed25519, criada no celular; a chave privada nunca sai do aparelho.
 3. **Verificar.** O Keel responde com um código de 6 dígitos e uma assinatura sobre toda a troca. O celular confere a assinatura com a chave do QR code e para se ela não bater.
 4. **Aprovação humana, no Keel.** O administrador compara o código no celular com o do Keel e clica em **Aprovar**. Um pedido que ninguém aprova expira depois de 5 minutos.
@@ -99,7 +110,7 @@ O design completo (chaves, criptografia, a comparação dos 6 dígitos, a caixa 
 
 A segurança não é um recurso do Vigil; é a forma como o Vigil é construído.
 
-**Nenhuma porta nova no servidor.** O Vigil conversa com o painel Keel que você já roda. Ele não pede ao servidor para abrir nada.
+**Nenhuma porta nova no servidor, e nenhuma na internet.** O Vigil conversa com o painel Keel que você já roda, só pela sua rede privada (Tailscale recomendado). Ele não pede ao servidor para abrir nada para a internet, e o Keel recusa pedidos do Vigil vindos da internet pública.
 
 **A confiança começa no Keel, na frente de uma pessoa.** Adicionar um servidor exige um código mostrado dentro do Keel (como QR code, ou colado num computador), a senha da conta, o código 2FA e um administrador que aprova o dispositivo comparando um código. A conta Vigil nunca substitui isso.
 
@@ -112,7 +123,7 @@ A segurança não é um recurso do Vigil; é a forma como o Vigil é construído
 | Camada | O que a protege |
 |---|---|
 | Pareamento | Só código do Keel (QR code para um celular, 120 s; código colado para um computador, 5 min), uso único; chave do Keel fixada a partir do código; senha e 2FA; código de 6 dígitos comparado e aprovado por uma pessoa no Keel |
-| Conexão | HTTPS; um painel numa rede privada (por exemplo `192.168.1.20`) pode usar HTTP simples, com um aviso no app, e os pedidos continuam assinados |
+| Conexão | Só rede privada (Tailscale recomendado; NetBird, ZeroTier, a rede local ou outra VPN): o Keel só responde ao Vigil a partir de faixas de endereços privados. HTTPS dentro da tailnet com o Tailscale Serve; senão, HTTP simples na rede privada, com um aviso no app, e os pedidos continuam assinados |
 | Pedidos | Assinatura Ed25519 sobre método, caminho, hora, nonce e hash do corpo; o Keel recusa um relógio com mais de 60 s de diferença, um nonce visto nos últimos 10 minutos, um dispositivo revogado ou uma assinatura inválida |
 | Papéis | Escolhidos no Keel quando o QR code é criado: **operador** (estado, alertas, abrir o painel) ou **administrador** (também túneis e delegar um computador) |
 | Dispositivo | Chave privada selada pelo cofre de chaves da plataforma; telas ocultas de capturas de tela no Android; senhas e códigos 2FA nunca são guardados. Bloqueio do app com biometria ou PIN está previsto |
@@ -128,14 +139,14 @@ O modelo de ameaças e o formato dos pedidos assinados estão na [arquitetura](a
 
 | Plataforma | Forma prevista | Status |
 |---|---|---|
-| **macOS** | Faixa do notch, legenda ao passar o mouse e gaveta da frota; uma cápsula em telas sem notch; painel na barra de menus; janela principal | Em desenvolvimento: imagem de disco, pareamento com um código do Keel, servidores vindos do celular ou da conta; faixa do notch escrita, ainda não ligada ao app |
-| **Windows** | Cápsula preta no topo da tela, ícone e painel na bandeja do sistema; janela principal | Em desenvolvimento: instalador, pareamento com um código do Keel, servidores vindos do celular ou da conta, atualizações assinadas; ícone da bandeja escrito, ainda não ligado ao app |
+| **macOS** | Faixa do notch com legenda ao passar o mouse e gaveta da frota (uma cápsula em telas sem notch); item na barra de menus; sem ícone no Dock nem janela do app | Em desenvolvimento: escrito (faixa, gaveta, item na barra de menus, ⌃⌥V, iniciar ao fazer login), ainda não compilado e testado num Mac; imagem de disco |
+| **Windows** | Cápsula preta no topo da tela, ao centro, com legenda ao passar o mouse e gaveta da frota; ícone e menu na bandeja do sistema; sem janela na barra de tarefas | Em desenvolvimento: cápsula, gaveta, bandeja, Ctrl+Alt+V, iniciar com o Windows opcional, instalador, pareamento com um código do Keel, servidores vindos do celular ou da conta, atualizações assinadas |
 | **Android** | App com as abas Frota, Alertas, Túneis e Conta; lê o QR code do Keel | Em desenvolvimento: pareamento por QR code, lista de servidores e página do servidor, túnel, delegação ao computador, conta Vigil, atualizações assinadas |
 | **iOS** | Igual ao Android; iOS 15.5 ou mais recente | Depois |
 | **Agente Vigil** (Mac ou PC sem Keel) | Só métricas, uma lista curta de ações seguras | Previsto |
 | **Relay e notificações push** | Para servidores sem endereço público; push criptografado | Previsto para o protocolo de pareamento v2 |
 
-O Vigil precisa de um servidor rodando o **[XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server) com o módulo Vigil** (**Configurações → Vigil**).
+O Vigil precisa de um servidor rodando o **[XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server) com o módulo Vigil** (**Configurações → Vigil**), e de uma rede privada compartilhada pelo servidor e pelos seus dispositivos ([Antes de começar](#before-you-start)).
 
 <a name="documents"></a>
 <img src="../assets/v1/sec-07-br.svg" width="100%" alt="07 — Documentos, onde ler mais"/>

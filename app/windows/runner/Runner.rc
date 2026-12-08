@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.xdeltacore" "\0"
-            VALUE "FileDescription", "vigil" "\0"
+            VALUE "CompanyName", "X Delta Core" "\0"
+            VALUE "FileDescription", "XDC Vigil" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "vigil" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.xdeltacore. All rights reserved." "\0"
+            VALUE "LegalCopyright", "(c) 2026 X Delta Core. XDC Source-Available License 1.0." "\0"
             VALUE "OriginalFilename", "vigil.exe" "\0"
-            VALUE "ProductName", "vigil" "\0"
+            VALUE "ProductName", "XDC Vigil" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

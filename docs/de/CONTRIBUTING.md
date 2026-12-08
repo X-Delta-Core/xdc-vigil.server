@@ -68,7 +68,7 @@ Ein Release wird veröffentlicht, indem ein Tag `vX.Y.Z` gepusht wird, der gleic
 |---|---|
 | `core/` | `vigil-core`, der Sicherheitskern in Rust: QR-Parsing, Kopplung, Schlüssel, signierte Anfragen, der Keel-Client, Prüfung von Updates, Tests und Vektoren |
 | `app/` | Die Flutter-App (Dart), ihr Rust-Bridge-Crate (`app/rust`), der Cargokit-Build-Hook (`app/rust_builder`) und die Maschinenfotos (`app/assets/servers`) |
-| `native/` | Plattformcode, den Flutter nicht abdeckt: das Notch-Panel für macOS (Swift, `NSPanel`) und das Symbol im Infobereich von Windows, noch nicht in die App eingebunden (siehe `native/README.md`) |
+| `native/` | Plattformcode, den Flutter nicht abdeckt: das Notch-Fenster und das Symbol im Infobereich von Windows, in den Windows-Runner kompiliert (siehe `native/README.md`). Unter macOS ist das Notch-Fenster `app/macos/Runner/MainFlutterWindow.swift`; die Oberfläche am Computer selbst ist Flutter, in `app/lib/desktop/` |
 | `tools/` | Die Referenzimplementierung in Python und die Vektorgeneratoren |
 | `scripts/` | `sign.py`, `release.py` (Release-Schlüssel und Update-Manifest) und die Codegen-Skripte |
 | `docs/` | PRD, Architektur, Design-System, Übersetzungen und die Grafiken des README |

@@ -7,6 +7,8 @@
 
 #include <memory>
 
+#include "vigil_notch_window.h"
+#include "vigil_tray.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -29,6 +31,10 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // native/windows: the strip at the top of the screen and the notification-area icon.
+  std::unique_ptr<VigilNotchWindow> notch_;
+  std::unique_ptr<VigilTray> tray_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

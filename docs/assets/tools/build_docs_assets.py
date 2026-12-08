@@ -125,8 +125,29 @@ SHINE = (f'<linearGradient id="shine" x1="0" x2="1" gradientUnits="objectBoundin
          f'</linearGradient>')
 
 
+VIGIL_MARK_PATHS = (  # docs/assets/brand/vigil-mark.svg (1024 box): an eye whose pupil is a two-unit server stack
+    "M152 512 A384.2 384.2 0 0 1 872 512 A384.2 384.2 0 0 1 152 512 Z M240 512 A311.2 311.2 0 0 1 784 512 A311.2 311.2 0 0 1 240 512 Z",
+    "M412 420 H612 A20 20 0 0 1 632 440 V482 A20 20 0 0 1 612 502 H412 A20 20 0 0 1 392 482 V440 A20 20 0 0 1 412 420 Z "
+    "M581 461 A13 13 0 1 0 607 461 A13 13 0 1 0 581 461 Z",
+    "M412 522 H612 A20 20 0 0 1 632 542 V584 A20 20 0 0 1 612 604 H412 A20 20 0 0 1 392 584 V542 A20 20 0 0 1 412 522 Z "
+    "M581 563 A13 13 0 1 0 607 563 A13 13 0 1 0 581 563 Z",
+)
+
+
+def vigil_mark(x, y, w, fill=None):
+    """The XDC Vigil mark centred on x,y; w is the eye's width in px (its height is about 0.69 w).
+    Same paths and gold gradient as docs/assets/brand/vigil-mark.svg (keep them in step with tools/app_icons.py)."""
+    k = w / 720
+    paint = fill or "url(#vigilg)"
+    defs = ("" if fill else '<defs><linearGradient id="vigilg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F3DFA9"/>'
+            '<stop offset=".5" stop-color="#CFA95F"/><stop offset="1" stop-color="#9A7532"/></linearGradient></defs>')
+    return (defs + f'<g transform="translate({n(x)} {n(y)}) scale({k:.5f}) translate(-512 -512)" fill="{paint}" fill-rule="evenodd">'
+            + "".join(f'<path d="{d}"/>' for d in VIGIL_MARK_PATHS) + "</g>")
+
+
 def mark(x, y, s=1.0):
-    """The gold X of the X Delta Core mark, centred on x,y; s=1 is about 32 px tall."""
+    """The gold X of the X Delta Core mark, centred on x,y; s=1 is about 32 px tall. No longer drawn on the
+    Vigil cards (they carry the Vigil mark); kept for reference."""
     k = 0.042 * s
     return ('<defs><linearGradient id="markg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3dfa9"/>'
             '<stop offset=".5" stop-color="#cfa95f"/><stop offset="1" stop-color="#9a7532"/></linearGradient></defs>'
@@ -352,7 +373,7 @@ def header(lang):
         fparts.append(t(fx, 391, f, 15, 500, MUTED))
         fx += text_w(f, 15, factor=0.55) + 16
     text = (fade(0, p)
-            + fade(1, vigil_title(68, 188, 92))
+            + fade(1, vigil_mark(116, 156, 96) + vigil_title(180, 188, 92))
             + fade(2, t(73, 228, s["kicker"], 13.5, 700, GOLD, extra=' letter-spacing="3.6"'))
             + fade(3, t(72, 288, s["line1"], 29, 600, extra=' letter-spacing="-.4"')
                    + f'<text x="72" y="328" font-family="{SANS}" font-size="29" font-weight="600" letter-spacing="-.4" fill="{TXT}">'
@@ -707,25 +728,24 @@ def screen_server(lang):
                                            head + "".join(sc) + screen_end(W), FADE))
 
 
-# ───────────────────────── screen 4: fleet analysis (main window) ─────────────────────────
+# ───────────────────────── screen 4: fleet analysis (opened from the drawer) ─────────────────────────
 def screen_fleet(lang):
     W, H = 1200, 540
     s = tr(lang, "screen_fleet", {"en": ("FLEET ANALYSIS", "The whole fleet, compared.",
-                ["The main window opens on Analysis:", "indicators, a comparison of every machine,", "disk forecasts, access and open alerts",
+                ["From the drawer, Análise shows", "indicators, a comparison of every machine,", "disk forecasts, access and open alerts",
                  "over 24 h, 7 d or 30 d. History stays", "encrypted on the device."],
                 "Analysis", ("24 h", "7 d", "30 d"),
                 [("Availability", "30 d"), ("CPU", "avg · peak"), ("Blocked access", "today"), ("Open alerts", "now")],
-                ("Machine", "Link", "CPU", "Memory", "Disk"), "Disk forecast", "full in", "Fleet analysis window"),
+                ("Machine", "Link", "CPU", "Memory", "Disk"), "Disk forecast", "full in", "Fleet analysis, opened from the drawer"),
          "pt": ("ANÁLISE DA FROTA", "A frota inteira, comparada.",
-                ["A janela principal abre em Análise:", "indicadores, uma comparação de todas as", "máquinas, previsão de disco, acessos e",
+                ["A partir da gaveta, a Análise mostra", "indicadores, uma comparação de todas as", "máquinas, previsão de disco, acessos e",
                  "alertas em 24 h, 7 d ou 30 d. O histórico", "fica cifrado no dispositivo."],
                 "Análise", ("24 h", "7 d", "30 d"),
                 [("Disponibilidade", "30 d"), ("CPU", "média · pico"), ("Acessos bloqueados", "hoje"), ("Alertas abertos", "agora")],
-                ("Máquina", "Ligação", "CPU", "Memória", "Disco"), "Previsão de disco", "cheio em", "Janela de análise da frota")})
+                ("Máquina", "Ligação", "CPU", "Memória", "Disco"), "Previsão de disco", "cheio em", "Análise da frota, aberta na gaveta")})
     head = screen_frame(W, H, lang, s[0], s[1], s[2])
     wx, wy, ww, wh = 440, 24, 736, H - 48
     sc = [f'<rect x="{wx}" y="{wy}" width="{ww}" height="{wh}" rx="14" fill="{BG}" stroke="{EDGE2}"/>',
-          "".join(f'<circle cx="{wx + 20 + k * 16}" cy="{wy + 20}" r="5" fill="{EDGE2}"/>' for k in range(3)),
           t(wx + 28, wy + 66, s[3], 22, 800, extra=' letter-spacing="-.4"')]
     px = wx + ww - 28
     per = ""
@@ -1048,6 +1068,35 @@ DS_EN = {
 }
 
 
+BRAND = {
+    "en": {"kicker": "BRAND", "dark": "On dark", "light": "On light", "clear": "Clear space", "sizes": "Smallest sizes",
+           "alt": "The XDC Vigil mark, an eye whose pupil is a two-unit server stack: gold on near-black, dark gold on ivory, its clear space, and the mark at 64, 32, 24 and 16 px."},
+    "pt": {"kicker": "MARCA", "dark": "Sobre escuro", "light": "Sobre claro", "clear": "Área livre", "sizes": "Tamanhos mínimos",
+           "alt": "A marca do XDC Vigil, um olho cuja pupila é uma pilha de dois servidores: dourado sobre quase preto, dourado escuro sobre marfim, a sua área livre e a marca a 64, 32, 24 e 16 px."},
+}
+
+
+def ds_brand(lang):
+    s = tr(lang, "brand", BRAND)
+    W, H = 1200, 330
+    body = ("<defs>" + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, s["kicker"], 12, 700, GOLD, extra=' letter-spacing="3"'))
+    tiles = [(32, s["dark"]), (312, s["light"]), (592, s["clear"]), (872, s["sizes"])]
+    for i, (x, lab) in enumerate(tiles):
+        body += fade(i, f'<rect x="{x}" y="70" width="268" height="200" rx="16" fill="{CARD2}" stroke="{EDGE}"/>'
+                     + t(x + 18, 300, lab, 13, 700, SOFT))
+    body += fade(0, '<rect x="44" y="82" width="244" height="176" rx="12" fill="#07090A"/>' + vigil_mark(166, 170, 150))
+    body += fade(1, '<rect x="324" y="82" width="244" height="176" rx="12" fill="#F4F1EA"/>' + vigil_mark(446, 170, 150, "#8A6420"))
+    # clear space: the master file's own margin (152 of 1024 units on each side of the eye)
+    body += fade(2, f'<rect x="652" y="96" width="148" height="148" stroke="{GOLD}" stroke-opacity=".45" stroke-dasharray="4 4"/>'
+                    f'<rect x="674" y="118" width="104" height="104" stroke="{EDGE2}"/>' + vigil_mark(726, 170, 104)
+                    + t(726, 90, "152 / 1024", 10.5, 600, MUTED, MONO, ' text-anchor="middle"'))
+    sx = 900
+    for k, px in enumerate((64, 32, 24, 16)):
+        body += fade(3, vigil_mark(sx + px / 2, 170, px) + t(sx + px / 2, 222, f"{px}", 11, 600, MUTED, MONO, ' text-anchor="middle"'))
+        sx += px + 30
+    write(f"ds-brand{suffix(lang)}.svg", doc(W, H, s["alt"], body, FADE))
+
+
 def ds_palette(lang):
     s = tr(lang, "ds", {"en": DS_EN})
     W, H = 1200, 380
@@ -1137,7 +1186,7 @@ def page_header(lang, key):
             + f'<circle cx="{rx_}" cy="125" r="200" fill="url(#glow)"/>'
             + orbit_lines(900, 130, [(420, 90, -6, 26), (300, 60, 8, 18)], seed=7)
             + ring(rx_, 125, 66, (72, 54, 33), 6, 4, begin=0.2) + device("rack", rx_, 125, 1.05)
-            + fade(0, mark(74, 70, 0.75) + t(100, 76, kicker, 12.5, 700, GOLD, extra=' letter-spacing="3.4"'))
+            + fade(0, vigil_mark(76, 71, 36) + t(104, 76, kicker, 12.5, 700, GOLD, extra=' letter-spacing="3.4"'))
             + fade(1, f'<text x="56" y="150" font-family="{SANS}" font-size="46" font-weight="800" letter-spacing="-1.4" fill="{TXT}">'
                       f'{esc(a)} <tspan font-family="{SERIF}" font-style="italic" font-weight="500" fill="url(#shine)">{esc(b)}</tspan></text>')
             + fade(2, t(58, 192, sub, 16, 400, MUTED))
@@ -1155,7 +1204,7 @@ def footer(lang):
             + card(W, H, 20, BG) + '<g clip-path="url(#frame)">'
             + '<ellipse cx="600" cy="112" rx="460" ry="120" fill="url(#glow)"/>'
             + orbit_lines(600, 130, [(585, 116, 0, 40)], seed=4)
-            + mark(600, 46, 0.7)
+            + vigil_mark(600, 46, 46)
             + vigil_title(600, 118, 56, "middle")
             + f'<text x="600" y="150" text-anchor="middle" font-family="{SANS}" font-size="13" font-weight="700" letter-spacing="3.6" fill="{SOFT}">{esc(s["foot_kicker"])}</text>'
             + f'<text x="600" y="178" text-anchor="middle" font-family="{SANS}" font-size="14" fill="{MUTED}">{sep.join(esc(x) for x in s["foot_row"])}</text>'
@@ -1190,6 +1239,7 @@ if __name__ == "__main__":
         footer(lang)
         arch_overview(lang)
         arch_request(lang)
+        ds_brand(lang)
         ds_palette(lang)
         ds_type(lang)
         ds_devices(lang)

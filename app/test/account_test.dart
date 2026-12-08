@@ -351,8 +351,12 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'vigil://pair?v=1&u=https%3A%2F%2Fpanel.example.test&t=AAECAwQFBgcICQoLDA0ODw&k=x\n');
     await tester.tap(find.text('Continuar'));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('482 071'), findsOneWidget);
-    expect(find.text('Aprove este computador no Keel'), findsOneWidget);
+    // The 6 digits, one per box (canvas), read out as one code.
+    expect(find.bySemanticsLabel('Código 4 8 2 0 7 1'), findsOneWidget);
+    for (final d in ['4', '8', '2', '0', '7', '1']) {
+      expect(find.text(d), findsOneWidget);
+    }
+    expect(find.text('Código de verificação'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

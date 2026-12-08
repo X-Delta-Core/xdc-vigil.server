@@ -68,14 +68,14 @@ STRINGS = {
                       "Relancer nginx sur prod-web-01 ? Noté au journal d'audit de Keel.",
                       "Page du serveur dans le tiroir de la flotte"),
     "screen_fleet": ("ANALYSE DE LA FLOTTE", "Toute la flotte, comparée.",
-                     ["La fenêtre principale s'ouvre sur Analyse :", "indicateurs, comparaison des machines,",
+                     ["Depuis le tiroir, Analyse montre", "indicateurs, comparaison des machines,",
                       "prévisions de disque, accès et alertes", "sur 24 h, 7 j ou 30 j. L'historique reste",
                       "chiffré sur l'appareil."],
                      "Analyse", ("24 h", "7 j", "30 j"),
                      [("Disponibilité", "30 j"), ("CPU", "moy. · pic"), ("Accès bloqués", "aujourd'hui"),
                       ("Alertes ouvertes", "maintenant")],
                      ("Machine", "Liaison", "CPU", "Mémoire", "Disque"), "Prévision de disque", "plein en",
-                     "Fenêtre d'analyse de la flotte"),
+                     "Analyse de la flotte, ouverte dans le tiroir"),
     "screen_mobile": ("SUR LE TÉLÉPHONE", "Flotte, alertes, tunnels.",
                       ["Android d'abord, iOS ensuite. Seul le", "téléphone peut scanner le code QR de",
                        "Keel, et il confirme chaque action par", "biométrie."],
@@ -179,3 +179,6 @@ STRINGS["download"] = {
 
 # Account flow card (README section 04 and docs/account.md).
 STRINGS["flow_account"] = ('COMPTE VIGIL · FACULTATIF', [('key', 'Appareil', 'Connexion', ['Google, ou le compte X Delta', 'Core : mot de passe et', 'code de double validation.']), ('laptop', 'Nouvel appareil', 'En attente', ['Un nouvel appareil attend', "qu'un appareil de confiance", "l'approuve ; il ne voit rien."]), ('check', 'Les deux écrans', 'Comparer le code', ['Le même code sur les deux', 'écrans ; Approuver sur', "l'appareil de confiance."]), ('lock', 'Compte', 'Liste chiffrée', ['La liste des serveurs est', 'chiffrée sur vos appareils ;', 'le serveur ne la lit pas.']), ('phone', 'Téléphone', 'Envoi', ['Les serveurs où il est admin', "arrivent sur l'ordinateur via", 'la boîte du compte, sans LAN.'])], 'Le compte ne donne jamais accès à un serveur : il faut toujours un code de Keel et une approbation dans Keel.', "Compte Vigil : connexion avec Google ou le compte X Delta Core, le nouvel appareil attend, les deux écrans affichent les mêmes 6 chiffres et un appareil de confiance l'approuve, la liste des serveurs reste chiffrée et le téléphone envoie les serveurs à l'ordinateur par la boîte du compte.")
+
+# Brand board (design system, Brand section).
+STRINGS["brand"] = {'kicker': 'MARQUE', 'dark': 'Sur fond sombre', 'light': 'Sur fond clair', 'clear': 'Zone de protection', 'sizes': 'Tailles minimales', 'alt': 'La marque XDC Vigil, un œil dont la pupille est une pile de deux serveurs : or sur quasi-noir, or foncé sur ivoire, sa zone de protection et la marque à 64, 32, 24 et 16 px.'}

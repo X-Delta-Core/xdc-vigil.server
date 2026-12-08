@@ -46,6 +46,9 @@ abstract class VigilCore {
   Future<Uint8List> sealHandoffBox({required String desktopKey, required String boxKey, required List<String> desktopBindings});
   Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data);
 
+  /// Which network a panel address is on (core/src/qr.rs `network_kind`), to explain an unreachable server.
+  NetworkKind networkKind(String url);
+
   // Application updates (core/src/update.rs). The demo core never offers one.
   /// False when this build pins no release key: every update would be refused, so the app does not check.
   Future<bool> updatesEnabled();
@@ -75,10 +78,23 @@ class UpdateInfo {
   final String signature;
 }
 
+/// Keel answers Vigil only over a private network: Tailscale (`*.ts.net`, 100.64.0.0/10, fd7a:115c:a1e0::/48),
+/// another private network (LAN, VPN), or, for older setups, a public address.
+enum NetworkKind {
+  tailscale,
+  private,
+  public;
+
+  static NetworkKind parse(String s) => values.firstWhere((k) => k.name == s, orElse: () => public);
+}
+
 /// Error shown to the user. Never contains keys, tokens or signatures.
 class VigilException implements Exception {
-  const VigilException(this.message);
+  const VigilException(this.message, {this.unreachable = false});
   final String message;
+
+  /// The server could not be reached at all (no connection, DNS, timeout), as opposed to an answer from it.
+  final bool unreachable;
   @override
   String toString() => message;
 }

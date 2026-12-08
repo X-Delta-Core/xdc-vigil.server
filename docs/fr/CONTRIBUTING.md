@@ -68,7 +68,7 @@ Une version est publiée en poussant un tag `vX.Y.Z` égal à `version:` dans `a
 |---|---|
 | `core/` | `vigil-core`, le cœur de sécurité en Rust : lecture du code QR, appairage, clés, requêtes signées, le client Keel, vérification des mises à jour, tests et vecteurs |
 | `app/` | L'app Flutter (Dart), sa crate de pont Rust (`app/rust`), le hook de compilation Cargokit (`app/rust_builder`) et les photos des machines (`app/assets/servers`) |
-| `native/` | Le code de plateforme que Flutter ne couvre pas : le panneau de l'encoche macOS (Swift, `NSPanel`) et l'icône de la zone de notification Windows, pas encore reliés à l'app (voir `native/README.md`) |
+| `native/` | Le code de plateforme que Flutter ne couvre pas : la fenêtre de l'encoche et l'icône de la zone de notification Windows, compilées dans le lanceur Windows (voir `native/README.md`). Sous macOS, la fenêtre de l'encoche est `app/macos/Runner/MainFlutterWindow.swift` ; la surface de bureau elle-même est en Flutter, dans `app/lib/desktop/` |
 | `tools/` | L'implémentation de référence en Python et les générateurs de vecteurs |
 | `scripts/` | `sign.py`, `release.py` (clé de publication et manifeste de mise à jour) et les scripts de génération de code |
 | `docs/` | PRD, architecture, design system, traductions et les visuels du README |

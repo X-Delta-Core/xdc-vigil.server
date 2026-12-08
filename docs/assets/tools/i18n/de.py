@@ -68,14 +68,14 @@ STRINGS = {
                       "prod-web-01: nginx neu starten? Kommt ins Audit-Log von Keel.",
                       "Serverseite in der Flotten-Schublade"),
     "screen_fleet": ("FLOTTENANALYSE", "Die Flotte im Vergleich.",
-                     ["Das Hauptfenster öffnet mit Analyse:", "Kennzahlen, alle Maschinen im Vergleich,",
+                     ["Aus der Schublade zeigt die Analyse", "Kennzahlen, alle Maschinen im Vergleich,",
                       "Platten-Prognosen, Zugriffe, Warnungen", "über 24 h, 7 d oder 30 d. Der Verlauf",
                       "bleibt verschlüsselt auf dem Gerät."],
                      "Analyse", ("24 h", "7 d", "30 d"),
                      [("Verfügbarkeit", "30 d"), ("CPU", "Mittel · Spitze"), ("Gesperrte Zugriffe", "heute"),
                       ("Offene Warnungen", "jetzt")],
                      ("Maschine", "Link", "CPU", "Speicher", "Platte"), "Platten-Prognose", "voll in",
-                     "Fenster der Flottenanalyse"),
+                     "Flottenanalyse, in der Schublade geöffnet"),
     "screen_mobile": ("AUF DEM SMARTPHONE", "Flotte, Warnungen, Tunnel.",
                       ["Zuerst Android, später iOS. Nur das", "Smartphone kann den QR-Code von Keel",
                        "scannen, und es bestätigt jede Aktion", "per Biometrie."],
@@ -180,3 +180,6 @@ STRINGS["download"] = {
 
 # Account flow card (README section 04 and docs/account.md).
 STRINGS["flow_account"] = ('VIGIL-KONTO · OPTIONAL', [('key', 'Gerät', 'Anmelden', ['Google oder das X Delta', 'Core-Konto: Passwort und', 'Zwei-Faktor-Code.']), ('laptop', 'Neues Gerät', 'Wartet', ['Ein neues Gerät wartet,', 'bis ein vertrautes es', 'freigibt; es sieht nichts.']), ('check', 'Beide Bildschirme', 'Code vergleichen', ['Derselbe Code auf beiden', 'Bildschirmen; Freigeben', 'auf dem vertrauten Gerät.']), ('lock', 'Konto', 'Verschlüsselt', ['Die Serverliste wird auf', 'deinen Geräten verschlüsselt;', 'der Server liest sie nicht.']), ('phone', 'Smartphone', 'Übergabe', ['Server, auf denen es Admin', 'ist, kommen über das Post-', 'fach zum Computer, ohne LAN.'])], 'Das Konto gibt nie Zugriff auf einen Server: Dafür braucht es weiterhin einen Code aus Keel und eine Freigabe dort.', 'Vigil-Konto: Anmelden mit Google oder dem X Delta Core-Konto, das neue Gerät wartet, beide Bildschirme zeigen dieselben 6 Ziffern und ein vertrautes Gerät gibt es frei, die Serverliste bleibt verschlüsselt, und das Smartphone übergibt Server über das Postfach des Kontos an den Computer.')
+
+# Brand board (design system, Brand section).
+STRINGS["brand"] = {'kicker': 'MARKE', 'dark': 'Auf dunkel', 'light': 'Auf hell', 'clear': 'Schutzzone', 'sizes': 'Kleinste Größen', 'alt': 'Das Zeichen von XDC Vigil, ein Auge, dessen Pupille ein Stapel aus zwei Servern ist: Gold auf Fast-Schwarz, dunkles Gold auf Elfenbein, seine Schutzzone und das Zeichen in 64, 32, 24 und 16 px.'}

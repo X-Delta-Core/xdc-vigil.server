@@ -74,6 +74,17 @@ ThemeData vigilTheme() {
   );
 }
 
+/// The Vigil mark (eye with a server pupil). Generated from docs/assets/brand/vigil-mark.svg by
+/// tools/app_icons.py; decorative, so screen readers skip it (the app name is always written next to it).
+class VigilMark extends StatelessWidget {
+  const VigilMark({super.key, this.size = 32});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      Image.asset('assets/brand/vigil-mark.png', width: size, height: size, excludeFromSemantics: true, filterQuality: FilterQuality.medium);
+}
+
 /// Small caps label used above titles ("PASSO 1 DE 4").
 class Eyebrow extends StatelessWidget {
   const Eyebrow(this.text, {super.key, this.color = VigilColors.gold});

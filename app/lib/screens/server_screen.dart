@@ -8,6 +8,8 @@ import '../app_state.dart';
 import '../core/models.dart';
 import '../theme.dart';
 import '../widgets/device_image.dart';
+import '../widgets/pair_chrome.dart' show VigilBackButton;
+import '../widgets/private_network.dart';
 import '../widgets/rings.dart';
 
 /// Server page: summary, alerts, open the Keel dashboard and (admins) the access tunnel.
@@ -142,125 +144,211 @@ class _ServerScreenState extends State<ServerScreen> {
     final state = AppScope.of(context);
     final summary = state.summaries[s.id];
     final health = state.healthOf(s);
+    final off = state.offPrivateNetwork(s);
+    final statusColour = switch (health) {
+      Health.ok => VigilColors.ok,
+      Health.warn => VigilColors.warn,
+      Health.critical => VigilColors.critical,
+      Health.unknown => VigilColors.muted,
+    };
+    final statusText = switch (health) {
+      Health.ok => 'Operacional${summary != null && summary.uptime.inDays > 0 ? ' · uptime ${summary.uptime.inDays} d' : ''}',
+      Health.warn => 'Aviso · ${summary?.alerts ?? 0} ${summary?.alerts == 1 ? 'alerta' : 'alertas'}',
+      Health.critical => 'Crítico · ${summary?.alertsDanger ?? 0} ${summary?.alertsDanger == 1 ? 'alerta crítico' : 'alertas críticos'}',
+      Health.unknown => off ? 'Fora da rede privada' : (state.errors.containsKey(s.id) ? 'Sem contacto' : 'A ligar…'),
+    };
+    // Canvas Mobile-Server: header, the machine in its rings with the numbers, "Abrir Keel", quick actions.
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('‹ Frota', style: TextStyle(fontSize: 14, color: VigilColors.muted)),
-        actions: [
-          PopupMenuButton<String>(
-            color: VigilColors.surface,
-            onSelected: (_) => _unpair(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'unpair', child: Text('Remover deste dispositivo', style: TextStyle(color: VigilColors.critical))),
-            ],
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        color: VigilColors.gold,
-        onRefresh: () async {
-          await state.refresh();
-          await _loadAlerts();
-        },
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
-          Center(
-            child: ServerRings(kind: s.kind, cpu: summary?.cpu, memory: summary?.memory.percent, disk: summary?.diskPercent, size: 200),
-          ),
-          const SizedBox(height: 14),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            StatusDot(health, size: 10),
-            const SizedBox(width: 8),
-            Text(s.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          ]),
-          const SizedBox(height: 4),
-          Text(hardwareLine(s.hardware), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: VigilColors.muted)),
-          const SizedBox(height: 2),
-          Text(
-            [Uri.parse(s.url).host, if (summary != null && summary.version.isNotEmpty) 'Keel ${summary.version}', s.isAdmin ? 'Administrador' : 'Operador'].join(' · '),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontFamily: monoFamily, fontSize: 11.5, color: VigilColors.muted),
-          ),
-          const SizedBox(height: 20),
-          if (summary != null) _Metrics(summary) else _Unavailable(state.errors[s.id]),
-          const SizedBox(height: 20),
-          FilledButton.icon(onPressed: _busy ? null : _openDashboard, icon: const Icon(Icons.open_in_new), label: const Text('Abrir Keel')),
-          if (s.isAdmin) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _toggleTunnel,
-              icon: Icon(_tunnel.phase == TunnelPhase.closed ? Icons.lock_open_outlined : Icons.lock_outline, color: VigilColors.gold),
-              label: Text(switch (_tunnel.phase) {
-                TunnelPhase.closed => 'Abrir túnel (15 min)',
-                TunnelPhase.starting => 'A abrir o túnel… (cancelar)',
-                TunnelPhase.open => 'Fechar túnel',
-              }),
-            ),
-          ],
-          if (_tunnel.phase == TunnelPhase.open && _tunnel.expires != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Túnel aberto até ${TimeOfDay.fromDateTime(_tunnel.expires!).format(context)} · Abrir Keel usa o túnel',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontFamily: monoFamily, fontSize: 12, color: VigilColors.gold),
+      backgroundColor: VigilColors.background,
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: VigilColors.gold,
+          onRefresh: () async {
+            await state.refresh();
+            await _loadAlerts();
+          },
+          child: ListView(padding: const EdgeInsets.fromLTRB(18, 14, 18, 24), children: [
+            Row(children: [
+              VigilBackButton(onTap: () => Navigator.of(context).maybePop()),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    StatusDot(health, size: 7),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: statusColour))),
+                  ]),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: VigilColors.surface2, borderRadius: BorderRadius.circular(14), border: Border.all(color: VigilColors.line2)),
+                child: Text(s.isAdmin ? 'Administrador' : 'Operador',
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC6CCC8))),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            _MachineCard(server: s, summary: summary),
+            const SizedBox(height: 16),
+            if (off) ...[PrivateNetworkNotice(state.core.networkKind(s.url)), const SizedBox(height: 16)],
+            if (summary == null && !off) ...[_Unavailable(state.errors[s.id]), const SizedBox(height: 16)],
+            SizedBox(
+              height: 54,
+              child: FilledButton.icon(
+                onPressed: _busy ? null : _openDashboard,
+                icon: const Icon(Icons.lock_outline, size: 18),
+                label: const Text('Abrir Keel', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
               ),
             ),
-          if (s.plainHttp)
-            const Padding(
-              padding: EdgeInsets.only(top: 12),
-              child: InfoPanel(icon: Icons.warning_amber_rounded, color: VigilColors.warn, text: 'Servidor numa rede privada sem HTTPS.'),
+            if (_tunnel.phase == TunnelPhase.open && _tunnel.expires != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Túnel aberto até ${TimeOfDay.fromDateTime(_tunnel.expires!).format(context)} · Abrir Keel usa o túnel',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFamily: monoFamily, fontSize: 12, color: VigilColors.gold),
+                ),
+              ),
+            if (s.plainHttp)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: InfoPanel(icon: Icons.warning_amber_rounded, color: VigilColors.warn, text: 'Servidor numa rede privada sem HTTPS.'),
+              ),
+            const SizedBox(height: 20),
+            const Text('AÇÕES RÁPIDAS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
+            const SizedBox(height: 10),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.2,
+              children: [
+                _ActionTile(
+                  label: switch (_tunnel.phase) {
+                    TunnelPhase.closed => 'Túnel 15 min',
+                    TunnelPhase.starting => 'A abrir túnel…',
+                    TunnelPhase.open => 'Fechar túnel',
+                  },
+                  sub: s.isAdmin ? 'acesso temporário ao Keel' : 'Administrador',
+                  subColour: s.isAdmin ? null : VigilColors.maintenance,
+                  onTap: s.isAdmin && !_busy ? _toggleTunnel : null,
+                ),
+                _ActionTile(
+                  label: 'Atualizar',
+                  sub: 'pedir o estado agora',
+                  onTap: _busy
+                      ? null
+                      : () async {
+                          await state.refresh();
+                          await _loadAlerts();
+                        },
+                ),
+                _ActionTile(label: 'Remover', sub: 'deste dispositivo', critical: true, onTap: _busy ? null : _unpair),
+              ],
             ),
-          const SizedBox(height: 26),
-          const Eyebrow('Alertas', color: VigilColors.muted),
-          const SizedBox(height: 10),
-          if (_alerts == null)
-            const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: VigilColors.gold)))
-          else if (_alerts!.isEmpty)
-            const Muted('Sem alertas abertos.', size: 13)
-          else
-            for (final a in _alerts!) _AlertTile(a),
-        ]),
+            const SizedBox(height: 20),
+            const Text('ALERTAS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
+            const SizedBox(height: 10),
+            if (_alerts == null)
+              const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: VigilColors.gold)))
+            else if (_alerts!.isEmpty)
+              const Muted('Sem alertas abertos.', size: 13)
+            else
+              for (final a in _alerts!) _AlertTile(a),
+          ]),
+        ),
       ),
     );
   }
 }
 
-class _Metrics extends StatelessWidget {
-  const _Metrics(this.m);
-  final Summary m;
-
-  String _uptime(Duration d) => d.inDays > 0 ? '${d.inDays} d ${d.inHours % 24} h' : '${d.inHours} h ${d.inMinutes % 60} min';
+/// The machine in its rings (cut-out picture, same as the fleet) with the four numbers (canvas chart card).
+class _MachineCard extends StatelessWidget {
+  const _MachineCard({required this.server, required this.summary});
+  final PairedServer server;
+  final Summary? summary;
 
   @override
   Widget build(BuildContext context) {
-    final tiles = [
-      ('CPU', '${m.cpu.round()} %'),
-      ('Memória', '${m.memory.percent.round()} %'),
-      ('Disco', '${m.diskPercent.round()} %'),
-      ('Carga', m.load.isEmpty ? '-' : m.load.map((x) => x.toStringAsFixed(2)).join(' ')),
-      ('Ligado', _uptime(m.uptime)),
-      ('Sites', '${m.sitesPublished} de ${m.sitesTotal}'),
-    ];
-    return GridView.count(
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.5,
-      children: [
-        for (final (label, value) in tiles)
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: VigilColors.line)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: VigilColors.muted)),
+    final m = summary;
+    String mb(double v) => (v / 1e6).toStringAsFixed(1).replaceAll('.', ',');
+    Widget stat(String label, String value, [String unit = '', bool hot = false]) => Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: VigilColors.muted)),
+            const SizedBox(height: 4),
+            Text.rich(TextSpan(children: [
+              TextSpan(text: value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: hot ? VigilColors.warn : VigilColors.text)),
+              if (unit.isNotEmpty) TextSpan(text: unit, style: const TextStyle(fontSize: 11, color: VigilColors.muted)),
+            ])),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: VigilColors.line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          ServerRings(kind: server.kind, cpu: m?.cpu, memory: m?.memory.percent, disk: m?.diskPercent, size: 128),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Agora', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text(hardwareLine(server.hardware), style: const TextStyle(fontSize: 12.5, color: Color(0xFFC6CCC8))),
+              if (m != null && m.os.isNotEmpty) Text(m.os, style: const TextStyle(fontSize: 12, color: VigilColors.muted)),
               const SizedBox(height: 4),
-              Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: monoFamily, fontSize: 14, fontWeight: FontWeight.w600)),
+              Text(
+                [Uri.parse(server.url).host, if (m != null && m.version.isNotEmpty) 'Keel ${m.version}'].join(' · '),
+                style: const TextStyle(fontFamily: monoFamily, fontSize: 11, color: VigilColors.muted),
+              ),
             ]),
           ),
-      ],
+        ]),
+        const SizedBox(height: 14),
+        Row(children: [
+          stat('CPU', m == null ? '—' : '${m.cpu.round()}%', '', (m?.cpu ?? 0) >= 85),
+          stat('RAM', m == null ? '—' : '${m.memory.percent.round()}%', '', (m?.memory.percent ?? 0) >= 85),
+          stat('DISCO', m == null ? '—' : '${m.diskPercent.round()}%', '', (m?.diskPercent ?? 0) >= 85),
+          stat('REDE', m == null ? '—' : mb(m.rx + m.tx), m == null ? '' : ' MB/s'),
+        ]),
+      ]),
     );
   }
+}
+
+/// Quick action (canvas: min 72 tall, radius 16; critical in coral).
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({required this.label, required this.sub, required this.onTap, this.critical = false, this.subColour});
+  final String label;
+  final String sub;
+  final VoidCallback? onTap;
+  final bool critical;
+  final Color? subColour;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: VigilColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: critical ? VigilColors.critical.withValues(alpha: 0.4) : VigilColors.line),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: onTap == null ? VigilColors.muted : (critical ? VigilColors.critical : VigilColors.text))),
+            const SizedBox(height: 3),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: subColour ?? (critical ? VigilColors.critical : VigilColors.muted))),
+          ]),
+        ),
+      );
 }
 
 class _Unavailable extends StatelessWidget {

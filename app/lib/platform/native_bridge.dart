@@ -11,7 +11,7 @@ class NativeBridge {
   static const _notch = MethodChannel('xdc.vigil/notch');
   static const _tray = MethodChannel('xdc.vigil/tray');
 
-  /// `kind` selects the photo the notch drawer shows (the Flutter asset `assets/servers/<kind>.jpg`).
+  /// `kind` selects the photo the notch drawer shows (the Flutter asset `assets/servers/<kind>.png`).
   static Future<void> update(List<({String name, Health health, HardwareKind kind})> fleet, String sentence) async {
     try {
       if (Platform.isMacOS) {

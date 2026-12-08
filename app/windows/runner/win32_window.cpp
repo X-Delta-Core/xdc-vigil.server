@@ -135,8 +135,10 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+  // Vigil is a strip at the top of the screen (native/windows/vigil_notch_window.cpp), not a normal window:
+  // borderless, always on top, and a tool window so it has no taskbar button (the tray icon stands in).
+  HWND window = CreateWindowEx(
+      WS_EX_TOOLWINDOW | WS_EX_TOPMOST, window_class, title.c_str(), WS_POPUP,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
       nullptr, nullptr, GetModuleHandle(nullptr), this);

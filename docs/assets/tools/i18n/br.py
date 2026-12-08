@@ -55,11 +55,11 @@ STRINGS = {
                       ("CPU", "Memória"), [("Modelo", "rack · 8 vCPU"), ("Kernel", "6.8"), ("Carga", "0.42 0.51 0.48"), ("Conexão", "HTTPS · direta")],
                       "Reiniciar nginx em prod-web-01? Fica no log de auditoria do Keel.", "Página do servidor na gaveta da frota"),
     "screen_fleet": ("ANÁLISE DA FROTA", "A frota inteira, comparada.",
-                     ["A janela principal abre em Análise:", "indicadores, comparação de todas as", "máquinas, previsão de disco, acessos e",
+                     ["Pela gaveta, a Análise mostra", "indicadores, comparação de todas as", "máquinas, previsão de disco, acessos e",
                       "alertas em 24 h, 7 d ou 30 d. O histórico", "fica criptografado no dispositivo."],
                      "Análise", ("24 h", "7 d", "30 d"),
                      [("Disponibilidade", "30 d"), ("CPU", "média · pico"), ("Acessos bloqueados", "hoje"), ("Alertas abertos", "agora")],
-                     ("Máquina", "Conexão", "CPU", "Memória", "Disco"), "Previsão de disco", "cheio em", "Janela de análise da frota"),
+                     ("Máquina", "Conexão", "CPU", "Memória", "Disco"), "Previsão de disco", "cheio em", "Análise da frota, aberta na gaveta"),
     "screen_mobile": ("NO CELULAR", "Frota, alertas, túneis.",
                       ["Android primeiro, iOS depois. O celular", "é o único dispositivo que lê o QR code", "do Keel, e confirma cada ação com",
                        "biometria."],
@@ -157,3 +157,6 @@ STRINGS["download"] = {
 
 # Account flow card (README section 04 and docs/account.md).
 STRINGS["flow_account"] = ('CONTA VIGIL · OPCIONAL', [('key', 'Dispositivo', 'Entrar', ['Google, ou a conta X Delta', 'Core: senha e código', 'de verificação em 2 etapas.']), ('laptop', 'Novo dispositivo', 'Pendente', ['Um dispositivo novo espera', 'até um confiável aprová-lo;', 'ainda não vê nada.']), ('check', 'As duas telas', 'Comparar código', ['O mesmo código nas duas', 'telas; Aprovar no', 'dispositivo confiável.']), ('lock', 'Conta', 'Lista cifrada', ['A lista de servidores é', 'criptografada nos aparelhos;', 'o servidor não a lê.']), ('phone', 'Celular', 'Envio', ['Servidores em que é admin', 'chegam ao computador pela', 'caixa da conta, sem LAN.'])], 'A conta nunca dá acesso a um servidor: isso continua exigindo um código do Keel e uma aprovação lá.', 'Conta Vigil: entrar com Google ou com a conta X Delta Core, o novo dispositivo espera, as duas telas mostram os mesmos 6 dígitos e um dispositivo confiável aprova, a lista de servidores fica criptografada e o celular envia servidores ao computador pela caixa da conta.')
+
+# Brand board (design system, Brand section).
+STRINGS["brand"] = {'kicker': 'MARCA', 'dark': 'Sobre escuro', 'light': 'Sobre claro', 'clear': 'Área livre', 'sizes': 'Tamanhos mínimos', 'alt': 'A marca do XDC Vigil, um olho cuja pupila é uma pilha de dois servidores: dourado sobre quase preto, dourado escuro sobre marfim, sua área livre e a marca em 64, 32, 24 e 16 px.'}

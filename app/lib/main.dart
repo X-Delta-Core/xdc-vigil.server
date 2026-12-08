@@ -10,6 +10,8 @@ import 'app_state.dart';
 import 'core/core_factory.dart';
 import 'core/secure_store.dart';
 import 'core/vigil_core.dart';
+import 'desktop/desktop_window.dart';
+import 'desktop/notch_shell.dart';
 import 'screens/home_screen.dart';
 import 'theme.dart';
 import 'update/updater.dart';
@@ -46,7 +48,24 @@ Future<void> main() async {
       // The account is optional: without it everything else keeps working.
     }
   }
-  runApp(VigilApp(state: state, startupError: startupError));
+  // Desktop: no app window, the notch strip and its drawer (lib/desktop). Phones: the app screens.
+  if (DesktopWindow.supported) {
+    runApp(DesktopNotchApp(state: state, startupError: startupError));
+    _startBackground(state);
+  } else {
+    runApp(VigilApp(state: state, startupError: startupError));
+  }
+}
+
+/// What `_VigilAppState.initState` does on phones, for the desktop shell.
+void _startBackground(AppState state) {
+  state.load().then((_) => state.account?.syncSoon());
+  if (!state.core.isDemo) {
+    unawaited(Updater.markStarted());
+    unawaited(state.updater.check());
+  }
+  // Keep the strip current: Keel is asked again every 60 s.
+  Timer.periodic(const Duration(seconds: 60), (_) => state.refresh());
 }
 
 class VigilApp extends StatefulWidget {

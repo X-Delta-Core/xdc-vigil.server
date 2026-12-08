@@ -3,15 +3,19 @@
 //
 // Channel `xdc.vigil/tray`:
 //   update {"tooltip": String, "alert": bool}  -> refreshes the tooltip (and a balloon when alert flips on)
-// Clicking the icon sends `open` to Flutter, which shows the fleet flyout next to the taskbar.
+// Clicking the icon sends `open` to Flutter, which expands the strip into the fleet drawer. Right-click shows
+// a menu: Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições (sent as `menu` with "add",
+// "account" or "settings") and Sair do Vigil (closes the window).
 #ifndef VIGIL_TRAY_H_
 #define VIGIL_TRAY_H_
+
+// windows.h must come before shellapi.h.
+#include <windows.h>
+#include <shellapi.h>
 
 #include <flutter/binary_messenger.h>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
-#include <shellapi.h>
-#include <windows.h>
 
 #include <memory>
 #include <string>
@@ -31,6 +35,7 @@ class VigilTray {
 
  private:
   void SetTooltip(const std::wstring& text);
+  void ShowMenu();
 
   HWND window_;
   NOTIFYICONDATAW data_{};

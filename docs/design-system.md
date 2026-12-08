@@ -17,6 +17,25 @@ Vigil shares the identity of [XDC Keel](https://github.com/X-Delta-Core/xdc-keel
 
 Where the app does not yet follow a part of this document, the section [In the app today](#in-the-app-today) says so.
 
+## Brand
+
+<img src="assets/v1/ds-brand.svg" width="100%" alt="The XDC Vigil mark, an eye whose pupil is a two-unit server stack: gold on near-black, dark gold on ivory, its clear space, and the mark at 64, 32, 24 and 16 px."/>
+
+**The mark** is an eye whose pupil is a two-unit server stack, each unit with its status light: watching over servers. It is drawn in the X Delta Core gold gradient (`#F3DFA9` → `#CFA95F` → `#9A7532`). The source is `docs/assets/brand/vigil-mark.svg`: paths made only of straight lines and circular arcs, so it can be rendered without an SVG library.
+
+| File | Use |
+|---|---|
+| `vigil-mark.svg` | The mark on a transparent background (master) |
+| `vigil-mark-dark.svg` | On `#07090A`, gold gradient |
+| `vigil-mark-light.svg` | On ivory `#F4F1EA`, solid dark gold `#8A6420` (4.74:1) |
+| `vigil-logo.svg`, `vigil-logo-dark.svg`, `vigil-logo-light.svg` | Mark and the wordmark "Vigil" in Fraunces italic 500 |
+
+- **Clear space:** the master file's own margin, 152 of 1024 units (about 15 %) on each side of the eye. Keep it free of text and other shapes; on an app icon tile the mark sits inside that margin.
+- **Minimum size:** 16 px (the smallest Windows icon). At 24 px and below the icon script draws the eye 18 % larger so the pupil stays visible.
+- **Colour:** the gold gradient on dark backgrounds (its darkest stop is 4.72:1 on `bg`); solid `#8A6420` on light ones. Do not recolour it in a state colour, and do not draw it on a photo.
+- **Where it is generated:** `python tools/app_icons.py` renders every variant from `vigil-mark.svg`: the dark and light SVGs, the in-app header PNGs, the Windows `.ico` (16 to 256 px, also used by the tray and the installer), the macOS and iOS app icons, the DMG volume icon, the iOS launch image and the Android launcher and splash. Edit the master SVG, then run the script. The documentation cards draw the same paths (`docs/assets/tools/build_docs_assets.py`).
+- **XDC Vigil and X Delta Core:** the Vigil mark identifies the app; the X Delta Core mark stays on X Delta Core's own pages.
+
 ## Colour
 
 <img src="assets/v1/ds-palette.svg" width="100%" alt="Vigil colour tokens: surfaces, text and gold accent, and the five states."/>
@@ -52,7 +71,18 @@ The second column is the constant in `VigilColors` (`app/lib/theme.dart`); a das
 | `maint` | `maintenance` | `#8FA8C8` slate blue | `#3F6390` | Maintenance, alerts silenced |
 | `idle` | `muted` | `#8C9699` | `#5D6678` | All good on the notch: symbols are grey, not green. Also "no contact" (hollow) |
 
-The macOS notch strip (`native/macos/NotchPanel.swift`) repeats these values in Swift: `idle` `#8C9699` for "ok" and "unknown", `warn` `#E7B75F`, `crit` `#F4AFA3`, and `gold` `#DFBD72` for the fleet ring.
+The desktop strip and drawer (`app/lib/desktop/notch_style.dart`) use the same state values and add a few dark surfaces of their own:
+
+| Token | `NotchColors` | Value | Use |
+|---|---|---|---|
+| `notch-border` | `border` | `#1A2024` | Border of the legend, the drawer and the capsule's drawer |
+| `notch-card` | `card` | `#0B0E10` | Cards inside the drawer and the server page |
+| `notch-divider` | `divider` | `#14191C` | Dividers inside the drawer |
+| `notch-row` | `rowLine` | `#12171A` | Lines between table rows (Análise) |
+| `notch-dim` | `dim` | `#5E686C` | Hints and keycaps: the legend footer, "Ctrl Alt V" |
+| `notch-ring-track` | `uptimeTrack` | `#1F262A` | Track of the fleet ring in the strip |
+
+`notch-dim` on black is 3.67:1: it is used only for hints at 11 px or more that repeat something said elsewhere, never for information the user needs.
 
 On the notch, **all good is grey**. Green is used for "operational" on pages and chips, never as a constant signal on the strip.
 
@@ -127,9 +157,10 @@ The three families are used in the documentation visuals today. The app does not
 | Token | Values |
 |---|---|
 | Space (4 px base) | `4` `8` `12` `16` `20` `24` `32` `48` |
-| Radius | `6` chips inside rows · `12` controls, tiles, the notch strip's bottom corners · `14` info panels, list rows, pairing-code boxes · `16` buttons in the app, cards · `20` windows and large cards (the app's `Card`) · `28` drawer bottom corners · `pill` toggles, status chips |
+| Radius | `6` chips inside rows · `10` drawer header buttons · `12` controls, tiles · `14` info panels, list rows, cards in the drawer, pairing-code boxes · `16` buttons on the phone · `18` the notch bar's bottom corners · `20` large cards on the phone (the app's `Card`) · `22` the hover legend · `24` the drawer in capsule mode · `36` the drawer's bottom corners under a notch · `pill` the capsule, toggles, status pills |
 | Control height | `28` compact · `36` default · `44` touch (minimum touch target on the phone and on touch screens) · `54` full-width buttons on the phone |
-| Notch strip | As tall as the hardware notch (32 px for the capsule on screens without one); each machine an 18 px photo plus a 9 px state mark, 6 px apart |
+| Desktop strip | Under a notch: as tall as the hardware notch and at least 440 px wide, with the camera's width left empty in the middle (fallback 34 px tall, 190 px gap). Capsule (Windows, Macs without a notch): 30 px tall, 10 px below the top edge. One 7 px glyph per server, about 6 px apart; 6 px site squares; a 14 px fleet ring |
+| Desktop panels | Legend 420 px wide; drawer 960 px wide; server page up to 786 px tall; sheets 660 px tall |
 | Icons | 16 px on a 1.6 px stroke, round caps and joins |
 
 ## Motion
@@ -137,13 +168,16 @@ The three families are used in the documentation visuals today. The app does not
 | Token | Value | Use |
 |---|---|---|
 | `ease` | `cubic-bezier(.2, .7, .2, 1)` | Default for every transition |
-| `spring-open` | about 320 ms, slight overshoot | The drawer opening from the notch; Full and Light transforming into each other |
+| `notch-resize` | 260 ms, ease out (cubic) | The panel changing size between drawer, server page and sheets (in the app, the drawer itself appears without a transition from the strip) |
+| `notch-switch` | 180 ms cross-fade | Changing what the panel shows |
+| `hover-delay` | 250 ms | Before the legend opens under the strip |
+| `leave-collapse` | 450 ms | After the pointer leaves, the drawer or server page folds back into the strip (not while the search field has focus; sheets stay open) |
 | `fast` | 150 ms | Hover, press, tab change |
 | `ring-draw` | 1.2 to 1.6 s, `ease` | Rings drawing in on first show; later updates animate to the new value in 700 ms |
-| `warn-hold` | 4 s | How long the strip shows the reason of a new warning |
-| `crit-pulse` | 1.1 s each way, ease in and out | A critical glyph fades between full and 45 % opacity until it is seen (`NotchPanel.swift`, `StatusDot`) |
+| `warn-hold` | 4 s | How long the strip shows the reason of a new warning or a lost contact; a critical reason stays until the drawer opens |
+| `crit-pulse` | 1.2 s each way in the strip (1.1 s in the phone's `StatusDot`) | A critical glyph fades to 55 % and its halo grows by 1.5 px, until it is seen |
 
-With **reduce motion** on: the drawer and the Full / Light switch become a 150 ms fade, rings appear at their value, and the critical glyph stops pulsing and stays fully coral (the notch strip already reads the system setting). Charts update without sliding.
+With **reduce motion** on, the critical glyph stops pulsing and stays fully coral (the strip and the phone read the system setting). Planned for the same setting: the drawer opening as a 150 ms fade and rings appearing at their value.
 
 ## Components
 
@@ -151,25 +185,39 @@ With **reduce motion** on: the drawer and the Full / Light switch become a 150 m
 
 ### Notch glyphs
 
-| Glyph | Means | In the notch strip today |
+| Glyph | Means | In the desktop strip today |
 |---|---|---|
-| Round photo of the machine's kind, 18 px, with a 1.2 px ring in the state colour, followed 3 px later by its state mark | A server | Yes; the photo fades to 55 % when out of contact |
-| State mark, 9 px box: filled dot (7 px) | All good, in `idle` | Yes |
-| State mark: triangle | Warning, in `warn` | Yes |
-| State mark: diamond, pulsing | Critical, in `crit` | Yes |
-| State mark: hollow dot (7 px, 1.2 px stroke) | Out of contact, in `idle` | Yes |
-| Rounded square, 6 px | A published site (HTTP answer and certificate) | Planned |
+| Dot, 7 px, `idle` | A server, all good | Yes |
+| Triangle, 7 px, `warn`, with a 22 % halo | A server with a warning | Yes |
+| Diamond, 7 px, `crit`, with a halo, pulsing | A critical server | Yes |
+| Hollow dot, 7 px, 1.5 px stroke, `idle` | A server out of contact | Yes |
+| Rounded square, 6 px, radius 1.5, `idle` | A published site (at most 12) | Yes, always grey: per-site health is planned |
+| Small ring, 14 px, 2.6 px stroke | Share of the servers in contact now: `ok` at 100 %, `warn` from 50 %, `crit` below | Yes |
 | Small dot, 3.6 px | In maintenance, alerts silenced | Planned |
 | Gold lock + countdown (mono) | An open tunnel and the time left | Planned |
-| Small ring, 11 px, 1.6 px stroke | Fleet availability over 30 days | Drawn in `gold` at a fixed value; not yet fed with data |
 
-The glyph's **shape** says what it is and its **colour** says how it is (`idle`, `warn`, `crit`, `maint`), so a state is never told by colour alone. The hover legend repeats each glyph with the name and the state in words. The state marks follow this rule: each state has its own shape as well as its colour (`StateMark` in `native/macos/NotchPanel.swift`; the same shapes are the app's `StatusDot` in `app/lib/widgets/rings.dart`, drawn in a box 1.35 times its size, which also gives screen readers the state in words). If a photo is missing from the build, the state mark is shown alone. The macOS strip with these marks has not been compiled yet; it needs a Mac.
+The glyph's **shape** says what it is and its **colour** says how it is, so a state is never told by colour alone: each state has its own shape (`NotchGlyph` in `app/lib/desktop/notch_style.dart`; the phone's `StatusDot` in `app/lib/widgets/rings.dart` uses the same shapes). Screen readers get the state in words ("Tudo bem", "Aviso", "Crítico", "Sem contacto"). The hover legend repeats each server with its name and reason in words. The strip shows no photos; the photos are in the drawer.
 
-### Notch strip, legend and drawer
+### Desktop strip, legend and drawer
 
-- **Strip:** `notch` black, extending the hardware notch to both sides (110 px on each side) with 12 px rounded bottom corners; glyphs on the left, tunnels and the fleet ring on the right. On screens without a notch, the same content in a black capsule, 260 by 32 px, centred at the top. On Windows the capsule is planned; today there is a tray icon.
-- **Legend (planned):** comes down on hover; one row per glyph (glyph, name in 700, "· state" in the state colour); footer "Click to open · right-click for Settings".
-- **Drawer (planned):** `notch` black, 1 px `line` border, 28 px bottom corners. Header with the fleet summary and the Full / Light toggle; rings; in Full mode, indicators and cards; command bar; ring legend.
+On the desktop, Vigil has no ordinary window: it is this strip, always on top at the top centre of the screen, and everything opens from it.
+
+- **Strip under a notch (macOS):** `notch` black, around the hardware notch, as tall as the notch, at least 440 px wide, with 18 px rounded bottom corners. Server glyphs and site squares on the left of the camera, the fleet ring on the right.
+- **Capsule (Windows, Macs without a notch):** a black pill 30 px tall, 10 px below the top edge, centred, with a 1 px `line` border and 16 px padding; server glyphs, a thin divider, site squares, and the fleet ring. With no servers: the Vigil mark and "Vigil · sem servidores".
+- **Reason message:** when a server changes to warning, critical or out of contact, its name and reason appear in the strip ("api-eu-01 · disco 86 %") in 11.5 px 700, in `warn`, `crit` (800) or `text-soft`. It clears after 4 s; a critical one stays, with a coral outline on the strip, until the drawer opens.
+- **Legend:** after 250 ms of hover, a black panel 420 px wide, 10 px under the strip, radius 22, `notch-border` border, no shadow. One row per server: glyph, name (13 px 700), reason (in `warn` or `crit` when it needs attention). Footer in `notch-dim`: "Clique para abrir · clique direito para Definições". Clicking it opens the drawer.
+- **Opening:** a click on the strip, the tray or menu-bar icon, or **Ctrl+Alt+V** (**⌃⌥V** on macOS) opens the drawer; the shortcut also puts the cursor in the search field. A right-click opens Definições. **Esc**, a click on the strip, or the pointer leaving for 450 ms folds it back.
+- **Drawer:** 960 px wide, black, `notch-border` border, no shadow; bottom corners 36 under a notch, 24 all round in capsule mode (the capsule's glyphs, the "Ctrl Alt V" keycap and the ring stay on its top row). Contents, top to bottom:
+  - header: "Frota", "N máquinas · N sites" and the number of warnings in `warn`; a segmented **Completo / Leve** toggle (Completo by default, not remembered); **Análise** and **Definições** buttons (34 px, radius 10, `gold` icon);
+  - up to five servers as rings around their photos, the most urgent one larger (196 px ring) in the middle and the others at 120 px; in Completo each tile adds the three values, a line with uptime, sites and machine type, and a reason pill; a dashed **Emparelhar** tile (84 px circle) opens "Adicionar servidor";
+  - in Completo, four live figures: sites published, active alerts, servers in contact, average CPU;
+  - a search field (44 px, radius 15) for a server's name or address, with the "Ctrl Alt V" keycap; Enter opens the first result;
+  - footer: the ring key (Disco, Memória, CPU, from outside in) and "Pedidos assinados · rede privada".
+- **Server page (in the drawer):** "‹ Frota", a 132 px ring, the name (28 px), a status pill, hardware and system, Keel version, host, uptime and role; **Abrir Keel**, **Túnel 15 min** (Administrator only) and **Remover** (with a confirm bar); tabs **Desempenho**, **Alertas** and **Acesso**.
+- **Sheets (in the drawer, 660 px tall, "‹ Frota" to go back):** **Adicionar servidor** (the private-network check and two cards, "Receber de um telemóvel" and "Adicionar com código"), **Conta Vigil**, **Definições** and **Análise da frota**.
+- **Definições:** "Iniciar com o Windows" / "Abrir o Vigil ao iniciar sessão" (off by default), Conta Vigil, the version and **Atualizações**, and **Sair do Vigil** in `crit`.
+- **Análise da frota:** one table of the current values of every server (state, CPU, memory, disk, sites) and the fleet sentence. Periods, charts, history and a PDF report are planned.
+- **Tray and menu bar:** Windows shows the app icon in the notification area (a click opens the drawer; the tooltip is the fleet sentence; a generic balloon on a new critical alert). macOS shows the Vigil mark in the menu bar. Both menus: **Abrir a frota**, **Adicionar servidor (código)**, **Conta Vigil**, **Definições**, **Sair do Vigil**.
 
 ### Server ring
 
@@ -179,16 +227,16 @@ The glyph's **shape** says what it is and its **colour** says how it is (`idle`,
 - Any ring at **85 % or more turns `warn` amber**. A machine that is critical or out of contact shows a `crit` or hollow treatment on its photo and in its label; the rings keep showing the last known values.
 - Track: `line` in the app (the documentation illustrations draw it in `line-strong` at 55 % opacity). Round caps on the value arc.
 - Sizes in the app (`ServerRings`): a square box, 132 px by default; stroke 4.5 % of the box; each ring 1.7 strokes inside the previous one; the machine photo, cropped to a circle, 56 % of the box wide. The illustrations use radius 46 with a 4.6 px stroke for small rings and radius 70 with 6 px for the machine needing attention.
-- The **machine photo** sits in the centre. Under the ring: name (700), system (`text-2`), the three values in mono, and the reason of a warning in `warn`.
+- The **machine photo** sits in the centre, cut out on a transparent background with a soft contact shadow. Under the ring: name (700), system (`text-2`), the three values in mono, and the reason of a warning in `warn`.
 
 ### Machine photos
 
-Each machine is shown with a **photo of its kind**, the `server.hardware.kind` that Keel reports: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, and `unknown` for anything else. Keel detects the kind and an administrator can correct it in Keel; Vigil has no picker of its own. The photos are in `app/assets/servers/<kind>.jpg`, 1200 px wide, without metadata, from Unsplash under the Unsplash License (credits in `app/assets/servers/CREDITS.md`). `vps`, `container` and `cloud` show a data centre, since the real machine cannot be seen.
+Each machine is shown with a **photo of its kind**, the `server.hardware.kind` that Keel reports: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, and `unknown` for anything else. Keel detects the kind and an administrator can correct it in Keel; Vigil has no picker of its own. The photos are transparent PNG cut-outs in `app/assets/servers/<kind>.png`, 1024 px, made by `tools/server_photos.py` from Unsplash photos (Unsplash License, credits in `app/assets/servers/CREDITS.md`): the background is removed with rembg, holes are filled and the image is cropped. `vps`, `cloud` and `unknown` are rounded, feathered crops of a data-centre photo, since the real machine cannot be seen, and `container` uses the `vps` image.
 
 - The photo is the same for every state; the state is carried by the ring and the label around it.
-- It is cropped to a circle inside rings and in the notch strip, or to a rectangle with radius 14 elsewhere, and decoded at the size it is shown.
+- It sits inside the rings and on the server page, on any background, and is decoded at the size it is shown. The desktop strip shows glyphs, not photos.
 - Next to it, one line names the machine: the kind and the provider or vendor and model ("VPS · Hetzner", "Mac mini · Macmini9,1").
-- If a photo cannot be loaded, a `line`-coloured shape of the same size takes its place.
+- If a photo cannot be loaded, an empty shape of the same size takes its place.
 
 <img src="assets/v1/ds-devices.svg" width="100%" alt="Machine image library: laptop, Mac mini, desktop, rack server, VPS and board."/>
 
@@ -239,13 +287,18 @@ Three screens added with the optional account and the desktop code (`account_scr
 - **Desktop code screen:** eyebrow, headline, the steps to create the code in Keel, a text field for the code (`vigil://pair?...`) with a **Colar** (paste) button, the device name, and **Continuar**; then the Keel pairing code above while Keel's approval is awaited; then "Servidor adicionado." with a note that this computer cannot authorise other devices.
 - **Warnings** use an info panel in `warn` (losing every device loses the encrypted list); destructive account actions (remove a device, delete the account, start from zero) use `crit` text and a confirmation dialog.
 
+### Private network
+
+- **Checklist before pairing:** before scanning Keel's QR code or pasting its code, a bottom sheet with the eyebrow "Antes de começar", the title "Mesma rede privada que o servidor", four check rows (Keel answers only over a private network; Tailscale recommended, on with the same account; NetBird, ZeroTier, another VPN or the same local network also work; the address in Keel's code is the server's private address), the primary **Está ligado, continuar** and the secondary **Abrir o Tailscale**.
+- **Off the network:** on the server page, an info panel in `warn` with a VPN-lock icon and "Fora da rede privada. Ligue o Tailscale…", followed by **Abrir o Tailscale** (it opens the Tailscale app when it is installed, otherwise its download page). In the server list the row shows the same message in one line, in `warn`.
+
 ### Confirmation
 
 Planned: an inline sheet in the drawer or a bottom sheet on the phone: what will happen ("Restart nginx on prod-web-01?"), where it is recorded ("It goes into Keel's audit log"), then the biometric prompt. Critical actions add the 2FA code and, to reboot a server, typing its name. Today the app asks for a confirmation dialog before unpairing a server and before the destructive account actions.
 
 ## Iconography
 
-16 px icons on a 1.6 px stroke with round caps, centred, in `gold` or the current text colour: QR, phone, laptop, shield, lock, key, grid, check, server, document, eye. No filled icons except the X Delta Core mark.
+16 px icons on a 1.6 px stroke with round caps, centred, in `gold` or the current text colour: QR, phone, laptop, shield, lock, key, grid, check, server, document, eye. No filled icons except the Vigil mark and the X Delta Core mark.
 
 ## Writing
 
@@ -256,19 +309,19 @@ Planned: an inline sheet in the drawer or a bottom sheet on the phone: what will
 
 ## In the app today
 
-Version 0.1.0 follows the colour tokens exactly (`app/lib/theme.dart` and `native/macos/NotchPanel.swift` hold the values in the tables above). These parts of this document are not built yet:
+Version 0.1.0 follows the colour tokens exactly (`app/lib/theme.dart` and `app/lib/desktop/notch_style.dart` hold the values in the tables above). These parts of this document are not built yet:
 
 - the light theme (the app is dark only);
 - the Manrope, Fraunces and JetBrains Mono fonts (the app uses the platform font and `monospace`);
-- the fleet drawer, tabs and toggles, status chips, indicator tiles and the confirmation sheet;
-- in the notch strip: the hover legend, the site, maintenance and tunnel glyphs, and live data for the fleet ring;
-- the Windows capsule (Windows has a tray icon);
+- on the phone: the tabs, status chips, indicator tiles and the confirmation sheet;
+- in the desktop strip: the maintenance and tunnel glyphs and per-site health; the animated opening from the strip and shadows on the legend and drawer; the menu-bar panel with mini rings;
+- in the drawer: analysis periods, charts and a PDF report; the Discos, Serviços and Ações tabs and the Terminal; more settings (thresholds, appearance, sound, shortcut);
 - the `maint` state, which is defined but not yet shown anywhere.
 
 Accessibility fixes already in the app: disabled button text in `text-2` (6.59:1 instead of about 3.2:1), the destructive button of the unpair dialog in `crit`, and a shape for each state (dot, triangle, diamond, hollow dot) in the notch strip and the app's status marks, so no state is told by colour alone.
 
 ## Source of the visuals
 
-The boards on this page and every README image are generated by `docs/assets/tools/build_docs_assets.py` from the same values listed here (see `docs/assets/tools/xdc_style.py`), in every documentation language. When a token changes, change it in `xdc_style.py`, in `app/lib/theme.dart` and in `native/macos/NotchPanel.swift` together.
+The boards on this page and every README image are generated by `docs/assets/tools/build_docs_assets.py` from the same values listed here (see `docs/assets/tools/xdc_style.py`), in every documentation language. When a token changes, change it in `xdc_style.py`, in `app/lib/theme.dart` and in `app/lib/desktop/notch_style.dart` together.
 
 <img src="assets/v1/footer-en.svg" width="100%" alt="XDC Vigil by X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

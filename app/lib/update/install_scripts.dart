@@ -56,13 +56,25 @@ Future<InstallScript> writeInstallScript({
 \$marker = ${_ps(marker)}
 \$log = ${_ps(log)}
 function Log(\$m) { Add-Content -LiteralPath \$log -Value ("{0} {1}" -f (Get-Date -Format o), \$m) }
+# Antivirus scanners and the search indexer briefly lock freshly unpacked files: file operations are retried
+# for up to 10 s before they count as failures.
+function Retry([scriptblock]\$op, [string]\$what) {
+  for (\$n = 1; ; \$n++) {
+    try { & \$op; return } catch {
+      if (\$n -ge 20) { throw }
+      Log ("retry {0} ({1}): {2}" -f \$what, \$n, \$_.Exception.Message)
+      Start-Sleep -Milliseconds 500
+    }
+  }
+}
+function Remove-Tree(\$p) { if (Test-Path -LiteralPath \$p) { Retry { Remove-Item -LiteralPath \$p -Recurse -Force } "remove \$p" } }
 function Restore {
   if (Test-Path -LiteralPath \$previous) {
     if (Test-Path -LiteralPath \$target) {
-      if (Test-Path -LiteralPath \$failed) { Remove-Item -LiteralPath \$failed -Recurse -Force }
-      Move-Item -LiteralPath \$target -Destination \$failed
+      Remove-Tree \$failed
+      Retry { Move-Item -LiteralPath \$target -Destination \$failed } 'move failed version aside'
     }
-    Move-Item -LiteralPath \$previous -Destination \$target
+    Retry { Move-Item -LiteralPath \$previous -Destination \$target } 'restore previous version'
     Log 'previous version restored'
   }
   Start-Process -FilePath \$exe
@@ -70,17 +82,22 @@ function Restore {
 try {
   Log 'install: waiting for Vigil to exit'
   Wait-Process -Id $pid -Timeout 60 -ErrorAction SilentlyContinue
-  if (Test-Path -LiteralPath \$staging) { Remove-Item -LiteralPath \$staging -Recurse -Force }
-  Expand-Archive -LiteralPath \$archive -DestinationPath \$staging -Force
+  Remove-Tree \$staging
+  Retry { Expand-Archive -LiteralPath \$archive -DestinationPath \$staging -Force } 'unpack'
   if (-not (Test-Path -LiteralPath (Join-Path \$staging ${_ps(exeName)}))) { throw 'archive does not contain ${exeName.replaceAll("'", '')}' }
-  if (Test-Path -LiteralPath \$previous) { Remove-Item -LiteralPath \$previous -Recurse -Force }
-  Move-Item -LiteralPath \$target -Destination \$previous
-  Move-Item -LiteralPath \$staging -Destination \$target
+  Remove-Tree \$previous
+  Retry { Move-Item -LiteralPath \$target -Destination \$previous } 'move current version aside'
+  Retry { Move-Item -LiteralPath \$staging -Destination \$target } 'move new version in place'
   if (Test-Path -LiteralPath \$marker) { Remove-Item -LiteralPath \$marker -Force }
   Log 'install: new version in place, starting it'
   Start-Process -FilePath \$exe
   for (\$i = 0; \$i -lt 60; \$i++) {
-    if (Test-Path -LiteralPath \$marker) { Log 'install: new version started'; Remove-Item -LiteralPath \$archive -Force; exit 0 }
+    if (Test-Path -LiteralPath \$marker) {
+      Log 'install: new version started'
+      # Cleanup only: a locked archive is left for the next update to overwrite.
+      try { Retry { Remove-Item -LiteralPath \$archive -Force } 'remove archive' } catch { Log ('archive kept: ' + \$_.Exception.Message) }
+      exit 0
+    }
     Start-Sleep -Seconds 1
   }
   Log 'install: new version did not start, rolling back'
@@ -90,6 +107,7 @@ try {
 } catch {
   Log ("install failed: " + \$_.Exception.Message)
   if (-not (Test-Path -LiteralPath (Join-Path \$target ${_ps(exeName)}))) { Restore } else { Start-Process -FilePath \$exe }
+  exit 1
 }
 ''');
     return InstallScript('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', f.path]);

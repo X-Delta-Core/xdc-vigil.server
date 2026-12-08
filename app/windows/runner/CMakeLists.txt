@@ -12,6 +12,8 @@ add_executable(${BINARY_NAME} WIN32
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
+  "../../../native/windows/vigil_notch_window.cpp"
+  "../../../native/windows/vigil_tray.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"
   "runner.exe.manifest"
@@ -36,6 +38,11 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+# native/windows: notch strip window and tray icon (resource.h for the icon comes from runner/).
+target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/windows" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(${BINARY_NAME} PRIVATE "shcore.lib")
+# Sources are UTF-8 (Portuguese menu text such as "Definições"): without this MSVC reads them as ANSI.
+target_compile_options(${BINARY_NAME} PRIVATE "/utf-8")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

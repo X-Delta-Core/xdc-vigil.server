@@ -1,8 +1,19 @@
 # XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:959eb547b11cd40a - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 name: Release
 
-# Push a tag vX.Y.Z (equal to `version:` in app/pubspec.yaml and app/lib/version.dart) to build the desktop and
-# Android release assets, sign the update manifest with the release key and publish a GitHub Release.
+# Two ways to publish a GitHub Release with the same file names:
+#
+# 1. Prototype (automatic): every push to main that touches app/, core/ or the workflows builds everything and
+#    publishes a normal release tagged v<pubspec version>-proto.<run number>, titled "Vigil <version> (protótipo)",
+#    so /releases/latest/download/<name> always points at the newest build. It needs no secrets:
+#      - without VIGIL_RELEASE_KEY the manifest is published without a .sig (the app's updater refuses it, so
+#        prototype users update by installing again);
+#      - without the Android keystore the APK is signed with the runner's debug key, which changes every run
+#        (users uninstall the previous prototype first).
+#    When the secrets exist they are used exactly as for a tagged release. Only the newest 5 prototype releases
+#    are kept.
+# 2. Signed release: push a tag vX.Y.Z (equal to `version:` in app/pubspec.yaml and app/lib/version.dart). It
+#    requires the release key (pinned in core/src/update.rs) and the Android keystore.
 #
 # Secrets:
 #   VIGIL_RELEASE_KEY            Ed25519 seed (base64url) from `python scripts/release.py keygen <path>`.
@@ -29,10 +40,17 @@ name: Release
 
 on:
   push:
+    branches: [main]
+    paths: ['app/**', 'core/**', '.github/workflows/**']
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
+
+# One release at a time; a newer push to main replaces a prototype build that has not been published yet.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 env:
   FLUTTER_VERSION: '3.29.3'
@@ -44,27 +62,40 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      channel: ${{ steps.v.outputs.channel }}
+      signed: ${{ steps.v.outputs.signed }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - id: v
-        name: Tag, pubspec and version.dart agree; a release key is pinned
+        name: Version, tag and signing mode
+        env:
+          HAS_RELEASE_KEY: ${{ secrets.VIGIL_RELEASE_KEY != '' }}
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           pub=$(sed -n 's/^version:[[:space:]]*\([0-9.]*\).*/\1/p' app/pubspec.yaml)
           dart=$(sed -n "s/.*appVersion = '\([0-9.]*\)'.*/\1/p" app/lib/version.dart)
-          echo "tag=$tag pubspec=$pub version.dart=$dart"
-          test "$tag" = "$pub" && test "$tag" = "$dart"
-          python3 - <<'EOF'
-          import re, sys
+          echo "pubspec=$pub version.dart=$dart"
+          test -n "$pub" && test "$pub" = "$dart"
+          pinned=$(python3 - <<'EOF'
+          import re
           src = open('core/src/update.rs', encoding='utf-8').read()
-          keys = re.findall(r'"([A-Za-z0-9_-]{43})"', re.search(r'RELEASE_KEYS: &\[&str\] = &\[(.*?)\];', src, re.S).group(1))
-          if not keys:
-              sys.exit('RELEASE_KEYS in core/src/update.rs is empty: the app would refuse this release.')
-          print('pinned release keys:', len(keys))
+          print(len(re.findall(r'"([A-Za-z0-9_-]{43})"', re.search(r'RELEASE_KEYS: &\[&str\] = &\[(.*?)\];', src, re.S).group(1))))
           EOF
-          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          )
+          echo "pinned release keys: $pinned, release key secret: $HAS_RELEASE_KEY"
+          if [ "$HAS_RELEASE_KEY" = "true" ] && [ "$pinned" -gt 0 ]; then signed=true; else signed=false; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"; channel=stable
+            test "${tag#v}" = "$pub" || { echo "Tag $tag does not match pubspec $pub"; exit 1; }
+            # Signed releases are unchanged: they need the release key and a pinned public key.
+            test "$signed" = true || { echo 'A tagged release needs VIGIL_RELEASE_KEY and a key in RELEASE_KEYS (core/src/update.rs).'; exit 1; }
+          else
+            tag="v$pub-proto.$GITHUB_RUN_NUMBER"; channel=prototype
+          fi
+          echo "tag=$tag channel=$channel signed=$signed"
+          { echo "version=$pub"; echo "tag=$tag"; echo "channel=$channel"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
 
   windows:
     needs: preflight
@@ -85,7 +116,7 @@ jobs:
       - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
       - run: flutter pub get
       - run: flutter_rust_bridge_codegen generate
-      - run: flutter test
+      # Tests run in flutter.yml on the same push; the release only builds and packages.
       - run: flutter build windows --release
       - name: Authenticode certificate (optional)
         id: cert
@@ -167,8 +198,15 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           APP=build/macos/Build/Products/Release/vigil.app
+          # Universal binary: Apple Silicon and Intel.
+          lipo -archs "$APP/Contents/MacOS/vigil"
+          lipo -archs "$APP/Contents/MacOS/vigil" | grep -q arm64 && lipo -archs "$APP/Contents/MacOS/vigil" | grep -q x86_64
           if [ -z "$P12" ] || [ -z "$IDENTITY" ]; then
+            # Ad-hoc signature over the whole bundle (incl. the Rust library): Apple Silicon refuses unsigned code,
+            # and with a valid ad-hoc signature Gatekeeper offers right-click > Open instead of "damaged".
             echo 'No Developer ID certificate: shipping the prototype ad-hoc signed (Gatekeeper asks to confirm).'
+            codesign --force --deep -s - "$APP"
+            codesign --verify --deep --strict --verbose=2 "$APP"
             exit 0
           fi
           KC="$RUNNER_TEMP/vigil.keychain-db"
@@ -201,7 +239,13 @@ jobs:
           rm -rf "$STAGE" && mkdir -p "$STAGE"
           ditto build/macos/Build/Products/Release/vigil.app "$STAGE/Vigil.app"
           ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "XDC Vigil" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov ../Vigil-macOS.dmg
+          # Volume icon (the Vigil mark, from tools/app_icons.py): writable image, set the custom-icon flag, compress.
+          cp macos/packaging/VolumeIcon.icns "$STAGE/.VolumeIcon.icns"
+          hdiutil create -volname "XDC Vigil" -srcfolder "$STAGE" -fs HFS+ -format UDRW -ov "$RUNNER_TEMP/vigil-rw.dmg"
+          MNT=$(hdiutil attach "$RUNNER_TEMP/vigil-rw.dmg" -nobrowse -noautoopen | awk -F'\t' '/\/Volumes\// {print $NF}')
+          SetFile -a C "$MNT" || echo 'SetFile not available: DMG keeps the default volume icon'
+          hdiutil detach "$MNT"
+          hdiutil convert "$RUNNER_TEMP/vigil-rw.dmg" -format UDZO -o ../Vigil-macOS.dmg -ov
           if [ -n "${MAC_SIGNED:-}" ]; then codesign --force --timestamp -s "$IDENTITY" ../Vigil-macOS.dmg; fi
           if [ -n "${NOTARIZE:-}" ]; then
             xcrun notarytool submit ../Vigil-macOS.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
@@ -240,11 +284,18 @@ jobs:
       - name: Release keystore
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
-          test -n "$KEYSTORE" || { echo 'ANDROID_KEYSTORE_BASE64 is not set'; exit 1; }
+          if [ -z "$KEYSTORE" ]; then
+            if [ "$CHANNEL" = stable ]; then echo 'ANDROID_KEYSTORE_BASE64 is not set'; exit 1; fi
+            # Prototype: app/android/app/build.gradle.kts falls back to the runner's debug key (new every run).
+            echo 'No release keystore: the prototype APK is signed with the CI debug key.'
+            exit 0
+          fi
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/vigil-release.jks"
       - name: Build APK
         env:
+          # Ignored by build.gradle.kts when the file does not exist (prototype without keystore).
           VIGIL_ANDROID_KEYSTORE: ${{ runner.temp }}/vigil-release.jks
           VIGIL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VIGIL_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -276,13 +327,25 @@ jobs:
           path: dist
           merge-multiple: true
       - run: python -m pip install --disable-pip-version-check 'cryptography>=42,<47'
-      - name: Sign the update manifest
+      - name: Expected files
+        run: |
+          for f in Vigil-Setup-x64.exe Vigil-macOS.dmg vigil-android.apk vigil-windows-x64.zip vigil-macos-universal.zip; do
+            test -s "dist/$f" || { echo "missing dist/$f"; exit 1; }
+          done
+          ls -l dist
+      - name: Update manifest (signed when the release key exists)
         env:
           VIGIL_RELEASE_KEY: ${{ secrets.VIGIL_RELEASE_KEY }}
           VIGIL_IOS_URL: ${{ vars.VIGIL_IOS_URL }}
+          SIGNED: ${{ needs.preflight.outputs.signed }}
         run: |
-          python scripts/release.py sign dist --version "${{ needs.preflight.outputs.version }}" ${VIGIL_IOS_URL:+--ios-url "$VIGIL_IOS_URL"}
+          extra=()
+          [ -n "$VIGIL_IOS_URL" ] && extra+=(--ios-url "$VIGIL_IOS_URL")
+          [ "$SIGNED" = true ] || extra+=(--unsigned)
+          python scripts/release.py sign dist --version "${{ needs.preflight.outputs.version }}" \
+            --tag "${{ needs.preflight.outputs.tag }}" --channel "${{ needs.preflight.outputs.channel }}" "${extra[@]}"
       - name: Signature verifies with a key pinned in the app
+        if: needs.preflight.outputs.signed == 'true'
         run: |
           python3 - <<'EOF'
           import re, subprocess, sys
@@ -291,8 +354,53 @@ jobs:
           ok = any(subprocess.run([sys.executable, 'scripts/release.py', 'verify', 'dist', '--public-key', k]).returncode == 0 for k in keys)
           sys.exit(0 if ok else 'The release was not signed by a key pinned in core/src/update.rs')
           EOF
+      - name: Release notes
+        env:
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+          SIGNED: ${{ needs.preflight.outputs.signed }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          {
+            if [ "$CHANNEL" = prototype ]; then
+              echo "Protótipo gerado automaticamente a partir de \`main\` (commit ${GITHUB_SHA:0:7})."
+              echo
+              echo '- **Windows:** `Vigil-Setup-x64.exe` (sem administrador). O SmartScreen avisa: *Mais informações* › *Executar mesmo assim*.'
+              echo '- **macOS (Apple Silicon e Intel):** `Vigil-macOS.dmg`. Na primeira vez: botão direito no Vigil › *Abrir*, ou Definições do Sistema › Privacidade e segurança › *Abrir mesmo assim*.'
+              echo '- **Android:** `vigil-android.apk` (permita instalar apps desta fonte).'
+              if [ "$ANDROID_KEYSTORE" != true ]; then
+                echo '  Este APK é assinado com uma chave de teste que muda em cada protótipo: **desinstale a versão anterior do Vigil antes de instalar esta.**'
+              fi
+              echo '- **iOS:** ainda não disponível.'
+              echo
+              if [ "$SIGNED" != true ]; then
+                echo 'As atualizações dentro da aplicação estão desligadas neste protótipo (manifesto sem assinatura): para atualizar, transfira e instale de novo.'
+              fi
+              echo 'O SHA-256 de cada ficheiro está em `vigil-update.json`. Instruções completas: `app/README.md`, secção "Instalar o protótipo".'
+            else
+              echo "XDC Vigil ${GITHUB_REF_NAME#v}. Ficheiros e SHA-256 em \`vigil-update.json\` (assinado)."
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+          VERSION: ${{ needs.preflight.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "XDC Vigil ${{ needs.preflight.outputs.version }}" --generate-notes
+          if [ "$CHANNEL" = prototype ]; then title="Vigil $VERSION (protótipo)"; else title="XDC Vigil $VERSION"; fi
+          # A normal release marked latest, so /releases/latest/download/<name> serves these files.
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest
+      - name: Keep only the newest 5 prototype releases
+        if: needs.preflight.outputs.channel == 'prototype'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only tags of the exact prototype form are ever deleted; signed vX.Y.Z releases are never touched.
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-proto\\.[0-9]+$"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' |
+          while read -r old; do
+            echo "Removing old prototype $old"
+            gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          done

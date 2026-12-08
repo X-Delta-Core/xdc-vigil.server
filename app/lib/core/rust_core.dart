@@ -1,7 +1,9 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:3d206bcbef4d56d3 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 
 import '../src/rust/api/vigil.dart' as rs;
 import '../src/rust/frb_generated.dart';
@@ -17,7 +19,17 @@ class RustCore implements VigilCore {
   final SecureStore _store;
 
   static Future<RustCore> create() async {
-    await RustLib.init();
+    // flutter_rust_bridge's default loader tries `rust/target/release/` relative to the *current directory*
+    // first. Load the copy shipped next to vigil.exe instead, so a stray build in the working directory can
+    // never stand in for the security core.
+    ExternalLibrary? lib;
+    if (Platform.isWindows || Platform.isLinux) {
+      final dir = File(Platform.resolvedExecutable).parent.path;
+      final name = Platform.isWindows ? 'vigil_bridge.dll' : 'lib/libvigil_bridge.so';
+      final path = '$dir${Platform.pathSeparator}$name';
+      if (File(path).existsSync()) lib = ExternalLibrary.open(path);
+    }
+    await RustLib.init(externalLibrary: lib);
     // Plain http is accepted only for Keel on this machine, and only in debug builds.
     await rs.initCore(allowLoopbackHttp: kDebugMode);
     return RustCore._(SecureStore());
@@ -33,7 +45,9 @@ class RustCore implements VigilCore {
       rethrow;
     } catch (e) {
       // Errors from Rust never include key material; keep only the first line.
-      throw VigilException(e.toString().split('\n').first);
+      final text = e.toString().split('\n').first;
+      // vigil_core::Error::Network ("network error: ...") means the panel was not reached at all.
+      throw VigilException(text, unreachable: text.contains('network error'));
     }
   }
 
@@ -128,6 +142,9 @@ class RustCore implements VigilCore {
   @override
   Future<Uint8List> sealHandoff(String delegateUri, List<String> desktopBindings) =>
       _guard(() => rs.handoffSeal(delegateUri: delegateUri, bindingsJson: desktopBindings));
+
+  @override
+  NetworkKind networkKind(String url) => NetworkKind.parse(rs.urlNetworkKind(url: url));
 
   @override
   Future<bool> updatesEnabled() => rs.updateKeysPinned();

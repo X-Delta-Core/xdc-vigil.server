@@ -53,7 +53,7 @@ Todos os utilizadores já usam o **XDC Keel** nos servidores que querem vigiar. 
 ## 4. Princípios
 
 1. **Segurança primeiro.** A segurança é a arquitetura, não uma funcionalidade. Quando um requisito entra em conflito com a segurança, ganha a segurança e o requisito muda.
-2. **Nenhuma porta nova no servidor.** O Vigil nunca pede ao servidor para abrir uma porta para ele.
+2. **Nenhuma porta nova no servidor.** O Vigil nunca pede ao servidor para abrir uma porta para ele, e só fala com ele através de uma rede privada (recomenda-se o Tailscale), nunca pela internet pública.
 3. **Confiança só a partir do Keel, à frente de uma pessoa.** Um código mostrado dentro do Keel, password, 2FA, e um administrador que aprova o dispositivo. A conta Vigil opcional nunca dá acesso a um servidor.
 4. **As chaves ficam no dispositivo.** Cada dispositivo tem o seu par de chaves, protegido pelo cofre de chaves da plataforma. O Keel guarda só chaves públicas.
 5. **Nada muda sem confirmação.** Cada ação é confirmada no dispositivo, executada pelo Keel e registada no registo de auditoria do Keel.
@@ -63,13 +63,13 @@ Todos os utilizadores já usam o **XDC Keel** nos servidores que querem vigiar. 
 
 ### 5.1 Computador: macOS e Windows
 
-O computador responde à pergunta principal a partir do notch da câmara, em três níveis de detalhe.
+O computador responde à pergunta principal a partir do notch da câmara, em três níveis de detalhe. **Não há uma janela normal da app**: a faixa é a app, e tudo abre a partir dela.
 
 | Nível | O que o utilizador vê |
 |---|---|
 | **1 · Notch fechado** | Uma faixa preta prolonga o notch para os dois lados. À esquerda: um símbolo por cada coisa vigiada (ponto = servidor, quadrado pequeno = site publicado, ponto oco = sem contacto, ponto muito pequeno = manutenção). À direita: túneis abertos com o tempo restante, e o anel de disponibilidade da frota. Cinzento quando está tudo bem, âmbar para um aviso, coral para crítico |
 | **2 · Passar o rato** | Desce uma legenda com cada símbolo, o seu nome e o seu estado numa linha ("admin.example.com · certificado expira em 6 d"). Rodapé: "Clica para abrir · clique direito para Definições" |
-| **3 · Clique: a gaveta da frota** | Cabeçalho com um resumo numa linha e um seletor Completo / Leve; cada máquina como três anéis concêntricos (disco, memória, CPU) à volta da sua fotografia, a que precisa de atenção maior e ao centro; um espaço tracejado para emparelhar outra; no modo Completo, uma faixa de indicadores, cartões para o alerta principal, o túnel ativo e a atividade mais recente; uma barra de pesquisa e comandos (`Ctrl+Alt+V` / `⌃⌥V`); a legenda dos anéis |
+| **3 · Clique: a gaveta da frota** | Um clique, o ícone na área de notificação ou na barra de menus, ou `Ctrl+Alt+V` / `⌃⌥V` abre-a. Cabeçalho com um resumo numa linha, um seletor Completo / Leve, **Análise** e **Definições**; cada máquina como três anéis concêntricos (disco, memória, CPU) à volta da sua fotografia, a que precisa de atenção maior e ao centro; um espaço tracejado para emparelhar outra; em Completo, uma faixa de indicadores (objetivo: cartões para o alerta principal, o túnel ativo e a atividade mais recente); uma barra de pesquisa; a legenda dos anéis. A página do servidor, o emparelhamento, a conta, as definições e a análise abrem dentro da gaveta |
 
 Comportamento dos estados na faixa:
 
@@ -94,11 +94,12 @@ Comportamento dos estados na faixa:
 
 As confirmações aparecem na própria gaveta ("Reiniciar o nginx em prod-web-01? Fica no registo de auditoria do Keel."), e depois o resultado.
 
-**Janela principal** para tarefas mais longas, que abre em **Análise** com um período de 24 h, 7 d ou 30 d: indicadores (disponibilidade, média e pico de CPU, tráfego, acessos bloqueados, alertas abertos), uma tabela comparativa de todas as máquinas, tendências de CPU das máquinas mais ocupadas, uma previsão de disco ordenada pela que enche primeiro, acessos por dia e os IPs com mais tentativas, alertas abertos e túneis em uso, e um relatório PDF do período. O histórico é guardado cifrado no dispositivo; nenhum servidor da X Delta Core o guarda.
+**Análise**, aberta a partir da gaveta (hoje: uma tabela com os valores atuais de cada servidor), com o objetivo de um período de 24 h, 7 d ou 30 d: indicadores (disponibilidade, média e pico de CPU, tráfego, acessos bloqueados, alertas abertos), uma tabela comparativa de todas as máquinas, tendências de CPU das máquinas mais ocupadas, uma previsão de disco ordenada pela que enche primeiro, acessos por dia e os IPs com mais tentativas, alertas abertos e túneis em uso, e um relatório PDF do período. O histórico é guardado cifrado no dispositivo; nenhum servidor da X Delta Core o guarda.
 
 **Outras superfícies no computador:**
-- **Painel na barra de menus (macOS):** a frota numa frase, um anel pequeno por servidor, uma lista "Precisa de ti" e atalhos.
-- **Windows e Macs sem notch:** a mesma fila de símbolos numa cápsula preta centrada no topo do ecrã, com a mesma legenda e a mesma gaveta. No Windows, também um ícone e um painel na área de notificação. Atalho `Ctrl+Alt+V`.
+- **Área de notificação e barra de menus:** um ícone na área de notificação do Windows e na barra de menus do macOS, com Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições e Sair. Previsto no macOS: um painel na barra de menus com a frota numa frase, um anel pequeno por servidor, uma lista "Precisa de ti" e atalhos.
+- **Windows e Macs sem notch:** a mesma fila de símbolos numa cápsula preta centrada no topo do ecrã, sempre visível, com a mesma legenda e a mesma gaveta. Atalho `Ctrl+Alt+V` (`⌃⌥V` no macOS).
+- **Arrancar com o sistema:** opcional em Definições, desligado por predefinição.
 - **Definições:** servidores, alertas e limiares, aparência (cor de destaque, densidade, métricas dos anéis, o que o notch fechado mostra: todos os sinais, só alertas, ou nada), abrir ao passar o rato, som e atalho global, sempre com "repor predefinições".
 - **Primeira utilização:** explica o emparelhamento por QR code, pede as permissões necessárias (notificações; a câmara só onde é usada uma câmara) e deixa o utilizador escolher Completo ou Leve.
 - **Modo de demonstração** com dados fictícios, para apresentações e capturas de ecrã públicas sem expor servidores reais.
@@ -138,13 +139,15 @@ Um agente leve, assinado e notarizado (`.pkg` no macOS, `.msi` no Windows) para 
 | P6 | Os dois ecrãs mostram o mesmo **código de 6 dígitos**. O emparelhamento só termina depois de o administrador o comparar e clicar em **Aprovar** no Keel. Os pedidos não aprovados expiram ao fim de **5 minutos** |
 | P7 | O Keel guarda a chave pública do dispositivo, o nome, a plataforma e o papel, a conta que o emparelhou, o telemóvel que o delegou (no caso de um computador), o endereço do painel e quando e a partir de que IP foi visto pela última vez. Nunca uma chave privada |
 | P8 | Cada pedido seguinte é **assinado**, limitado no tempo e de uso único (secção 10) |
+| P9 | **Só rede privada.** O Vigil só chega ao Keel através de uma rede privada partilhada pelo servidor e pelos dispositivos do utilizador: Tailscale (recomendado), NetBird, ZeroTier, a rede local ou outra VPN. O endereço no código do Keel é o endereço privado do servidor; o Keel recusa criar um código enquanto a rede não estiver pronta e recusa pedidos do Vigil vindos de fora das gamas privadas. A app mostra uma lista de verificação antes de emparelhar e, quando um dispositivo está fora da rede, di-lo e oferece abrir ou instalar o Tailscale |
 
 ### 6.2 O que o utilizador faz
 
-1. No Keel: **Definições → Vigil → Emparelhar**, password e 2FA, escolher o papel. Aparece um QR code.
-2. No telemóvel: **Frota → Emparelhar**, ler o código.
-3. O telemóvel mostra um código de 6 dígitos. No Keel, o administrador confirma que coincide e aprova.
-4. O servidor aparece na frota do telemóvel.
+1. Uma vez: no Keel, **Definições → Vigil → Rede privada da aplicação**, configurar o Tailscale (ou outra rede privada); instalar o Tailscale no telemóvel e iniciar sessão com a mesma conta.
+2. No Keel: **Definições → Vigil → Emparelhar**, password e 2FA, escolher o papel. Aparece um QR code.
+3. No telemóvel: **Frota → Emparelhar**, confirmar a lista de verificação da rede privada, ler o código.
+4. O telemóvel mostra um código de 6 dígitos. No Keel, o administrador confirma que coincide e aprova.
+5. O servidor aparece na frota do telemóvel.
 
 Objetivo: do QR code ao primeiro gráfico em **menos de 60 segundos** (secção 12).
 
@@ -221,7 +224,7 @@ A especificação descreve também um papel **só de leitura** (só estado e ale
 ### Segurança (primeiro)
 - Emparelhamento exatamente como na secção 6. Qualquer verificação falhada para o fluxo; não há "continuar mesmo assim".
 - Cada pedido depois do emparelhamento leva `X-Vigil-Device`, `X-Vigil-Time`, `X-Vigil-Nonce` e uma `X-Vigil-Signature` Ed25519 sobre método, caminho, hora, nonce e hash do corpo. Sem bearer tokens.
-- HTTPS, exceto um painel num endereço de rede privada (por exemplo `192.168.1.20` ou `server.local`), que pode usar HTTP simples com um aviso visível; nenhum redirecionamento seguido; respostas com tamanho limitado.
+- Só rede privada (P9): o Keel só responde ao Vigil a partir de gamas de endereços privados. HTTPS quando a rede o oferece (Tailscale Serve), caso contrário HTTP simples na rede privada com um aviso visível; nenhum redirecionamento seguido; respostas com tamanho limitado.
 - As passwords e os códigos 2FA seguem para o Keel e nunca são guardados pelo Vigil.
 - Guardado no dispositivo, cifrado em repouso: servidores emparelhados (endereço, chave do Keel fixada, id do dispositivo, papel), preferências, uma cache de métricas recentes. Nunca guardado: passwords, códigos 2FA, conteúdo de ficheiros, variáveis de ambiente, credenciais de bases de dados.
 - Bloqueio da app com biometria ou PIN; bloqueio automático depois de um período em segundo plano (por omissão 2 minutos, configurável).
@@ -284,8 +287,8 @@ Adaptados do plano de entregas da especificação à tecnologia escolhida (Flutt
 |---|---|---|
 | **0 · Núcleo e protocolo** | `vigil-core` (QR, emparelhamento, chaves, pedidos assinados, cliente do Keel), vetores de verificação cruzada, módulo Vigil do Keel | Um dispositivo emparelha com um servidor Keel de teste e lê o seu resumo, e o registo de auditoria do Keel mostra-o |
 | **1 · Android** | App no telemóvel: emparelhamento por QR code, Frota, Alertas, Túneis, Conta, cofre de chaves, biometria | Emparelhar um servidor a partir do telemóvel e abrir o Keel a partir dele |
-| **2 · macOS** | Faixa do notch, legenda, gaveta com anéis, página do servidor, painel na barra de menus, delegação a partir do telemóvel | Abrir o Keel de um servidor remoto em 2 cliques, sem nenhuma porta aberta nele |
-| **3 · Windows** | Cápsula, ícone e painel na área de notificação, Windows Hello | Paridade com o macOS |
+| **2 · macOS** | Faixa do notch, legenda, gaveta com anéis, página do servidor, item e painel na barra de menus, delegação a partir do telemóvel | Abrir o Keel de um servidor remoto em 2 cliques, sem nenhuma porta aberta nele |
+| **3 · Windows** | Cápsula, legenda, gaveta, menu na área de notificação, Windows Hello | Paridade com o macOS |
 | **4 · Revisão de segurança** | Revisão de segurança externa e teste de intrusão do protocolo e das apps | Nenhuma falha crítica ou alta em aberto |
 | **5 · Protocolo v2** | Relay para servidores sem endereço público, push cifrado, ações rápidas além da v1, papel só de leitura, respostas assinadas | Acordado e implementado no Vigil e no Keel ao mesmo tempo |
 | **6 · iOS** | App iOS e widgets | Paridade com o Android |
@@ -295,7 +298,7 @@ Adaptados do plano de entregas da especificação à tecnologia escolhida (Flutt
 
 | Tema | Risco ou pergunta | Resposta atual |
 |---|---|---|
-| Notch no macOS | A Apple não tem API oficial para o notch | Um `NSPanel` sem moldura acima da barra de menus, posicionado com as áreas superiores auxiliares do ecrã; uma cápsula em ecrãs sem notch |
+| Notch no macOS | A Apple não tem API oficial para o notch | A própria janela da app, sem moldura, acima da barra de menus, posicionada com as áreas superiores auxiliares do ecrã, deixando passar os cliques fora da faixa; uma cápsula em ecrãs sem notch |
 | Ed25519 e cofres de chaves de hardware | O Secure Enclave só assina com P-256; o Ed25519 no Android Keystore depende do dispositivo | A semente Ed25519 é selada pelo cofre de chaves da plataforma e usada só dentro do núcleo Rust para assinar (vê a [arquitetura](architecture.md#keys-and-keystores)) |
 | Delegação ao computador sem rede partilhada | A entrega precisa do telemóvel e do computador na mesma rede local | O contrato 6.1 cobre o caso local; com a conta Vigil opcional, a entrega selada viaja pela caixa de correio da conta; um computador sem telemóvel pode emparelhar com um código do Keel |
 | Autenticidade das respostas depois do emparelhamento | A v1 assina pedidos, não respostas; as respostas dependem do TLS | Proposto para a v2: o Keel assina as respostas com a sua chave de identidade |

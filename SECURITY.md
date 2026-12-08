@@ -39,6 +39,11 @@ In scope: the apps in this repository, the shared Rust core, the pairing protoco
 
 Problems in XDC Keel itself can be sent to the same address.
 
+<a name="private-network"></a>
+## Private network
+
+Vigil talks to Keel only over a private network shared by the server and the user's devices (Tailscale recommended; NetBird, ZeroTier, the local network or another VPN). Keel refuses every Vigil request from outside private address ranges, even a correctly signed one, so the device API is not reachable from the public internet. A report that reaches a Vigil route on Keel from the public internet, or that makes the app send a device key or signed request to a public address it did not get from Keel's code, is in scope.
+
 <a name="vigil-account"></a>
 ## Vigil account
 

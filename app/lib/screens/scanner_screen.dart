@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
+import '../widgets/pair_chrome.dart';
 
 /// Camera QR scanner. Returns the first code that starts with [prefix] and ignores everything else,
 /// so a random QR code in view can never start a flow. There is no manual entry on purpose.
@@ -46,17 +47,11 @@ class _ScannerScreenState extends State<ScannerScreen> {
   @override
   Widget build(BuildContext context) {
     final demo = AppScope.read(context).core.isDemo;
-    return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 0, 22, 34),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Eyebrow(widget.step),
-            const SizedBox(height: 8),
-            Headline(widget.title),
-            const SizedBox(height: 8),
-            Muted(widget.hint),
+    return PairStepScaffold(
+      step: 0,
+      steps: 4,
+      content: [
+            PairHeading(eyebrow: widget.step, title: widget.title, body: widget.hint),
             const SizedBox(height: 22),
             Expanded(
               child: ClipRRect(
@@ -75,13 +70,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
               icon: Icons.shield_outlined,
               text: 'Por segurança, não é possível adicionar um servidor escrevendo um endereço. O código é de uso único e expira em 2 minutos.',
             ),
-            if (demo) ...[
-              const SizedBox(height: 16),
-              FilledButton(onPressed: _simulate, child: const Text('Simular leitura')),
-            ],
-          ]),
-        ),
-      ),
+      ],
+      bottom: [if (demo) FilledButton(onPressed: _simulate, child: const Text('Simular leitura'))],
     );
   }
 }

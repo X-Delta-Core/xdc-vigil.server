@@ -31,3 +31,5 @@ flutter:
   assets:
     # One photo per machine type (server.hardware.kind); credits in assets/servers/CREDITS.md.
     - assets/servers/
+    # Vigil mark (generated from docs/assets/brand/vigil-mark.svg by tools/app_icons.py).
+    - assets/brand/

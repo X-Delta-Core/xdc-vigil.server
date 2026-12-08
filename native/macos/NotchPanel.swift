@@ -9,7 +9,7 @@ import SwiftUI
 /// Fed by the Flutter app through the `xdc.vigil/notch` channel:
 ///   update  -> [{"name": String, "health": "ok|warn|critical|unknown", "kind": String}]
 /// `kind` is the machine type Keel reports (`mac-mini`, `vps`, ...); each machine is shown as a small round
-/// photo (the Flutter asset `assets/servers/<kind>.jpg`) with a ring in its health colour.
+/// photo (the Flutter asset `assets/servers/<kind>.png`) with a ring in its health colour.
 ///   hide / show
 /// Clicking the strip sends `open` back so Flutter can show the fleet drawer.
 final class NotchController: NSObject {
@@ -163,10 +163,23 @@ enum ServerPhotos {
     ]
     private static var cache: [String: NSImage] = [:]
 
+    /// A Flutter asset from the app bundle (App.framework/Resources/flutter_assets).
+    static func flutterAsset(_ asset: String) -> NSImage? {
+        let candidates = [
+            Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/App.framework/Resources/flutter_assets/\(asset)"),
+            Bundle.main.bundleURL.appendingPathComponent(FlutterDartProject.lookupKey(forAsset: asset)),
+        ]
+        guard let url = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else { return nil }
+        return NSImage(contentsOf: url)
+    }
+
+    /// The Vigil mark for the right side of the strip (3x asset, drawn at 16 pt).
+    static let vigilMark: NSImage? = flutterAsset("assets/brand/3.0x/vigil-mark.png") ?? flutterAsset("assets/brand/vigil-mark.png")
+
     static func image(kind: String) -> NSImage? {
         let kind = kinds.contains(kind) ? kind : "unknown"
         if let hit = cache[kind] { return hit }
-        let asset = "assets/servers/\(kind).jpg"
+        let asset = "assets/servers/\(kind).png"
         let candidates = [
             Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/App.framework/Resources/flutter_assets/\(asset)"),
             Bundle.main.bundleURL.appendingPathComponent(FlutterDartProject.lookupKey(forAsset: asset)),
@@ -229,7 +242,15 @@ struct NotchStrip: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 10)
             Color.clear.frame(width: model.hasNotch ? model.notchWidth : 0)
-            HStack {
+            HStack(spacing: 8) {
+                // The Vigil mark (app/assets/brand/vigil-mark.png, generated from docs/assets/brand/vigil-mark.svg).
+                if let mark = ServerPhotos.vigilMark {
+                    Image(nsImage: mark)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 16, height: 16)
+                        .accessibilityLabel("XDC Vigil")
+                }
                 Circle()
                     .trim(from: 0, to: 0.97)
                     .stroke(Color(red: 0xDF / 255, green: 0xBD / 255, blue: 0x72 / 255), lineWidth: 1.6)

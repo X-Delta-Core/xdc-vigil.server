@@ -174,6 +174,10 @@ class DemoCore implements VigilCore {
   @override
   Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data) async => const [];
 
+  // Demo servers live on `*.example` (public names): never shown as "out of the private network".
+  @override
+  NetworkKind networkKind(String url) => NetworkKind.public;
+
   // Demo mode never downloads or installs anything.
   @override
   Future<bool> updatesEnabled() async => false;

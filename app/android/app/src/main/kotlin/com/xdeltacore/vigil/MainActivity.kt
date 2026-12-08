@@ -22,6 +22,22 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // "Abrir o Tailscale" (lib/widgets/private_network.dart): opens an allowed app if it is installed.
+        // Only packages listed in <queries> in AndroidManifest.xml are visible, and only these may be opened.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "xdc.vigil/apps").setMethodCallHandler { call, result ->
+            val pkg = call.argument<String>("package")
+            if (call.method != "open" || pkg !in setOf("com.tailscale.ipn")) {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val launch = packageManager.getLaunchIntentForPackage(pkg!!)
+            if (launch == null) {
+                result.success(false)
+            } else {
+                startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                result.success(true)
+            }
+        }
         // Updater (lib/update/updater.dart): hands an APK that Rust has already verified against the signed
         // release manifest to the system installer. Android then checks that the APK is signed with the same
         // certificate as the installed app before it replaces it.

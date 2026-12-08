@@ -19,11 +19,11 @@ Ce document décrit comment Vigil est construit et pourquoi. Ce que Vigil doit f
 
 Trois couches sur chaque appareil :
 
-1. **Une interface Flutter (Dart)** dessine chaque écran une seule fois pour toutes les plateformes. Aujourd'hui (0.1.0), elle comprend la liste des serveurs avec anneaux et photos des machines, la page du serveur, le lecteur de code QR et l'assistant d'appairage, les deux écrans de transfert vers l'ordinateur (le code QR de l'ordinateur et l'étape de délégation sur le téléphone), l'écran **Adicionar com código** de l'ordinateur, l'écran facultatif du **compte Vigil** (connexion, approbation des appareils, livraisons aux ordinateurs) et la bannière de mise à jour. Le tiroir de la flotte, la fenêtre d'analyse et les onglets du téléphone sont prévus.
+1. **Une interface Flutter (Dart)** dessine chaque écran une seule fois pour toutes les plateformes. Aujourd'hui (0.1.0), elle comprend la liste des serveurs avec anneaux et photos des machines, la page du serveur, le lecteur de code QR et l'assistant d'appairage, les deux écrans de transfert vers l'ordinateur (le code QR de l'ordinateur et l'étape de délégation sur le téléphone), l'écran **Adicionar com código** de l'ordinateur, l'écran facultatif du **compte Vigil** (connexion, approbation des appareils, livraisons aux ordinateurs) et la bannière de mise à jour. Sur l'ordinateur, elle dessine aussi la bande de l'encoche, la légende au survol et le tiroir de la flotte, avec la page du serveur, Análise, Definições, l'appairage et le compte à l'intérieur. Les onglets du téléphone sont prévus.
 2. **Un cœur Rust partagé, `vigil-core`,** contient tout ce qui décide si Vigil fait confiance à un serveur ou à une mise à jour : la lecture du code QR, la transcription et le code d'appairage, la vérification de la signature de Keel, les clés de l'appareil, les requêtes signées, le transfert vers l'ordinateur, le compte Vigil (requêtes signées du compte, le coffre-fort chiffré, la liaison d'un appareil par 6 chiffres), la vérification des mises à jour et le client HTTP. L'interface l'appelle via **flutter_rust_bridge**. L'interface ne prend jamais de décision de confiance.
-3. **De fines coques natives** font ce que Flutter ne peut pas faire : le panneau de l'encoche macOS (Swift, `NSPanel`) et l'icône de la zone de notification Windows. Les deux existent dans `native/` mais ne sont pas encore reliées aux lanceurs de l'app (voir `native/README.md`). Le coffre de clés est atteint via le plugin `flutter_secure_storage` ; l'invite biométrique est prévue.
+3. **De fines coques natives** font ce que Flutter ne peut pas faire : faire que la seule fenêtre de bureau de l'app se comporte comme la bande de l'encoche (sans bordure, toujours au premier plan, laissant passer les clics en dehors de ce qui est dessiné), les icônes de la zone de notification et de la barre des menus, le raccourci global et le démarrage avec le système. Sous Windows, ce sont `native/windows/`, relié au lanceur ; sous macOS, `app/macos/Runner/MainFlutterWindow.swift`. Le coffre de clés est atteint via le plugin `flutter_secure_storage` ; l'invite biométrique est prévue.
 
-Sur le serveur, le **module Vigil de XDC Keel** répond à l'appairage et à l'API des appareils sous `/api/vigil/`, tient la liste des appareils et de leurs rôles, vérifie chaque signature et écrit le journal d'audit. Dans le protocole v1, l'appareil parle directement à l'URL du panneau, en HTTPS (ou en HTTP simple pour un panneau sur un réseau privé, voir Transport) ; il n'y a pas encore de relais ni de push.
+Sur le serveur, le **module Vigil de XDC Keel** répond à l'appairage et à l'API des appareils sous `/api/vigil/`, tient la liste des appareils et de leurs rôles, vérifie chaque signature et écrit le journal d'audit. Dans le protocole v1, l'appareil parle directement à l'URL du panneau, **uniquement par un réseau privé** (voir Réseau privé) ; il n'y a pas encore de relais ni de push.
 
 ## Organisation du dépôt
 
@@ -34,7 +34,8 @@ Sur le serveur, le **module Vigil de XDC Keel** répond à l'appairage et à l'A
 | `app/` | L'app Flutter (Dart) ; `app/lib/account/` est le compte Vigil (connexion, synchronisation, transmission automatique) ; `app/lib/update/` est le système de mise à jour ; `app/assets/servers/` contient les photos des machines et leurs crédits |
 | `app/rust/` | `vigil_bridge`, la crate flutter_rust_bridge : de fines enveloppes, toutes les vérifications restent dans `vigil-core` |
 | `app/rust_builder/` | Cargokit, généré par flutter_rust_bridge 2.11.1 : compile la crate Rust dans le build Flutter de chaque plateforme |
-| `native/` | Code de plateforme hors de Flutter : le panneau de l'encoche macOS et l'icône de la zone de notification Windows |
+| `app/lib/desktop/` | La surface de bureau en Flutter : la bande, la légende au survol, le tiroir de la flotte, la page du serveur et les feuilles |
+| `native/` | Windows : la fenêtre de l'encoche et l'icône de la zone de notification (`native/windows/`, compilé dans `app/windows/runner`). `native/macos/NotchPanel.swift` est un prototype antérieur conservé pour référence ; la fenêtre macOS est `app/macos/Runner/MainFlutterWindow.swift` |
 | `tools/` | `vigil_ref.py`, une implémentation de référence indépendante du protocole en Python ; `gen_vectors.py`, `gen_update_vector.py` et `gen_account_vectors.py`, qui produisent les vecteurs de vérification croisée ; `server_photos.py`, qui prépare les photos des machines |
 | `scripts/` | `sign.py` (signatures des fichiers), `release.py` (clé de publication, manifeste de mise à jour) et les scripts de génération de code |
 | `.github/` | `workflows/` : cœur Rust, app Flutter (tests et builds de débogage pour Windows, Android, iOS et macOS), signatures des fichiers et vecteurs de vérification croisée, et le workflow de publication |
@@ -43,28 +44,27 @@ Sur le serveur, le **module Vigil de XDC Keel** répond à l'appairage et à l'A
 
 - **Une seule interface** pour macOS, Windows, Android et iOS garde les quatre apps identiques en comportement et en apparence, ce qui compte pour un produit dont la promesse principale est « la même vue partout ».
 - **Un seul cœur de sécurité.** La logique de confiance est écrite une fois, dans un langage sûr pour la mémoire sans `unsafe`, testée une fois, et vérifiée par croisement avec une implémentation indépendante. Quatre implémentations séparées du protocole d'appairage seraient quatre occasions de se tromper.
-- **Natif là où ça compte.** La bande de l'encoche doit se placer exactement sur le logement de la caméra, au-dessus de la barre des menus, et ne coûter presque rien au repos. Cela exige AppKit, elle est donc native.
+- **Natif là où ça compte.** La bande doit se placer exactement sur le logement de la caméra, au-dessus de la barre des menus, laisser passer les clics partout ailleurs et posséder un raccourci global. Le dessin est en Flutter ; le comportement de la fenêtre est en AppKit sous macOS et en Win32 sous Windows.
 
 ## Coques de bureau
 
-Les deux coques sont écrites mais pas encore reliées aux lanceurs Flutter : elles ne s'exécutent donc pas dans les builds actuels (`native/README.md` liste les étapes).
+Sur l'ordinateur, Vigil n'a **pas de fenêtre ordinaire**. La seule fenêtre de l'app est la bande de l'encoche en haut au centre de l'écran, toujours au premier plan : sur l'encoche de la caméra des Mac qui en ont une, une capsule flottante sous Windows et sur les Mac sans encoche. Flutter dessine la bande, la légende, le tiroir, la page du serveur et les feuilles (`app/lib/desktop/`) ; le code de plateforme fait que la fenêtre se comporte ainsi. L'appairage, le compte, les paramètres et l'analyse s'ouvrent tous dans le tiroir. Il n'y a pas encore de build de bureau pour Linux.
 
-### macOS : le panneau de l'encoche
+### Windows
 
-Aujourd'hui (`native/macos/NotchPanel.swift`) :
+- **Fenêtre** (`native/windows/vigil_notch_window.*`, créée par `app/windows/runner`) : une fenêtre d'outil `WS_POPUP` sans bordure, `WS_EX_TOPMOST`, sans bouton dans la barre des tâches, en haut au centre de l'écran principal. Flutter envoie les formes qu'il dessine sur `xdc.vigil/window` ; la région de la fenêtre est définie comme leur union, de sorte que seuls la capsule, la légende ou le tiroir sont visibles et cliquables et que tous les autres clics atteignent les apps en dessous. Les coins sont lissés grâce à la transparence DWM.
+- **Raccourci :** `RegisterHotKey` pour Ctrl+Alt+V ; il ouvre le tiroir avec le curseur dans le champ de recherche.
+- **Démarrage avec Windows :** en option depuis Definições, désactivé par défaut ; une valeur dans la clé `Run` de l'utilisateur (HKCU). L'installeur ne l'active jamais.
+- **Icône de la zone de notification** (`native/windows/vigil_tray.*`) : un clic ouvre le tiroir ; le menu du clic droit contient Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições et Sair do Vigil. L'infobulle est la phrase de la flotte ; quand une alerte critique commence, une notification générique (« Alerta num servidor ») sans nom de serveur ni détail.
+- **État :** compilé et fonctionnel sous Windows 10.
 
-- Un `NSPanel` sans bordure et non activant, un niveau au-dessus du menu principal, sur chaque Space, qui ne prend jamais le focus à l'app au premier plan.
-- Placé d'après la géométrie de l'encoche de l'écran (`NSScreen.auxiliaryTopLeftArea` et `auxiliaryTopRightArea`) pour que la bande noire prolonge l'encoche matérielle des deux côtés. Sur les écrans sans encoche, il devient une capsule noire de 260 sur 32 px, centrée près du haut.
-- Alimenté par l'app Flutter sur le canal `xdc.vigil/notch` (`update` avec un nom, un état de santé et un type de machine par machine, `hide`, `show`), 16 machines au plus. Chaque machine est une petite photo ronde de son type entourée d'un anneau de la couleur de son état de santé, et affiche son nom en infobulle. Un clic renvoie `open` à Flutter.
-- Un glyphe critique pulse, sauf si l'option *Réduire les animations* du système est activée.
+### macOS
 
-Prévu : la légende au survol, le clic droit pour les Paramètres, l'élément de la barre des menus, et l'arrêt de toute animation quand rien n'est critique pour que le coût au repos reste quasi nul.
-
-### Windows : icône de la zone de notification
-
-Aujourd'hui (`native/windows/vigil_tray.cpp`) : une icône dans la zone de notification dont l'app Flutter définit l'infobulle sur le canal `xdc.vigil/tray` ; quand une alerte commence, elle affiche une notification système générique, sans nom de serveur ni détail ; un clic sur l'icône met la fenêtre principale au premier plan et envoie `open` à Flutter.
-
-Prévu : la capsule toujours au premier plan en haut de l'écran avec les mêmes symboles, la même légende et le même tiroir, un panneau déroulant, le raccourci global `Ctrl+Alt+V`, et les confirmations via Windows Hello.
+- **Fenêtre** (`app/macos/Runner/MainFlutterWindow.swift`) : la fenêtre Flutter elle-même, sans bordure et transparente, un niveau au-dessus de la barre d'état, sur chaque Space et dans les espaces plein écran, sans icône dans le Dock (`LSUIElement`). Elle mesure l'encoche matérielle (`NSScreen.auxiliaryTopLeftArea` / `auxiliaryTopRightArea` et la marge supérieure de la zone sûre), et Flutter dessine la bande autour ; sans encoche, il dessine la capsule. Les clics en dehors des formes dessinées passent au travers (`ignoresMouseEvents` suit le pointeur).
+- **Raccourci :** ⌃⌥V via `RegisterEventHotKey` de Carbon.
+- **Démarrage à l'ouverture de session :** « Abrir o Vigil ao iniciar sessão », en option, via `SMAppService` (macOS 13 ou plus récent).
+- **Élément de la barre des menus :** la marque Vigil ; son menu contient les mêmes éléments que la zone de notification de Windows.
+- **État :** écrit, pas encore compilé ni testé sur un Mac ; la CI le compile sur des runners macOS. `native/macos/NotchPanel.swift` est le prototype autonome antérieur, plus utilisé.
 
 ### Android et iOS
 
@@ -140,9 +140,19 @@ Le message signé est :
 - **Horloge.** Le cœur conserve un décalage appris à partir de l'en-tête `Date` du serveur, appliqué uniquement quand l'horloge locale est clairement fausse (plus de 20 s) et jamais de plus d'un jour. Un `Date` falsifié peut seulement faire échouer les propres requêtes de l'appareil ; il ne peut pas faire accepter quoi que ce soit à Keel.
 - Les **nonces** viennent du générateur aléatoire du système, et une garde par processus refuse d'émettre deux fois le même nonce, de sorte qu'un générateur défaillant échoue en mode fermé au lieu de produire des requêtes rejouables.
 
+### Réseau privé
+
+Section 1.2 du contrat : Vigil et Keel ne communiquent que par un réseau privé que partagent le serveur, le téléphone et l'ordinateur. Tailscale est recommandé ; NetBird, ZeroTier, le réseau local ou un autre VPN (WireGuard, Headscale) fonctionnent aussi.
+
+- **Keel** le configure dans **Paramètres → Vigil → Rede privada da aplicação**. Avec Tailscale, il installe Tailscale avec le script officiel, rejoint le tailnet avec une clé d'authentification (transmise par un fichier lisible uniquement par son propriétaire, jamais sur la ligne de commande) et active HTTPS à l'intérieur du tailnet (Tailscale Serve) ; l'installeur du serveur fait de même lorsqu'on lui fournit une clé.
+- **L'adresse contenue dans le code** (`u`) est toujours l'adresse privée du serveur : `https://<host>.<tailnet>.ts.net` avec Tailscale Serve, sinon `http://<100.x>:8095` ou une IP privée. Keel refuse de créer une offre tant que le réseau privé n'est pas prêt, et refuse un `u` en dehors des plages privées.
+- **Keel l'impose :** chaque route Vigil des appareils (`/api/vigil/pair/claim`, `/pair/status`, `/v1/*`, `/open/*`) répond `403` avec `"private_network_required": true` sauf si l'adresse du client se trouve dans `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` ou `fc00::/7` pour le réseau choisi. Une requête correctement signée venant de l'internet public est quand même refusée.
+- **L'app** classe chaque adresse de panneau (`core/src/qr.rs`, `network_kind`) : Tailscale (`*.ts.net`, `100.64.0.0/10`, `fd7a:115c:a1e0::/48`), un autre réseau privé, ou publique. Avant de scanner ou de coller un code, elle affiche une courte liste de vérification. Quand un serveur sur un réseau privé est injoignable, la liste des serveurs et la page du serveur affichent « Fora da rede privada » et proposent d'ouvrir Tailscale, ou sa page de téléchargement s'il n'est pas installé. L'app ne refuse pas d'elle-même une adresse `https` ; la règle du réseau privé est imposée par Keel.
+- **Le panneau dans le navigateur** s'ouvre lui aussi par le réseau privé, de sorte que **Ouvrir Keel** fonctionne depuis l'app (la connexion et la validation en deux étapes de Keel s'appliquent toujours).
+
 ### Transport
 
-HTTPS, avec HTTP simple uniquement pour les panneaux sur réseau privé décrits plus haut (loopback uniquement dans les builds de débogage). Les certificats sont validés par rustls avec son ensemble de racines WebPKI (Mozilla) intégré, et non le magasin du système d'exploitation. **Aucune redirection suivie**, réponses plafonnées à 1 MiB. Sans la fonctionnalité `net`, le cœur se compile en logique pure et les tests s'exécutent sur un transport simulé.
+Par le réseau privé : HTTPS là où il est disponible (Tailscale Serve), HTTP simple uniquement pour les adresses de réseau privé décrites plus haut (loopback uniquement dans les builds de débogage). Les certificats sont validés par rustls avec son ensemble de racines WebPKI (Mozilla) intégré, et non le magasin du système d'exploitation. **Aucune redirection suivie**, réponses plafonnées à 1 MiB. Sans la fonctionnalité `net`, le cœur se compile en logique pure et les tests s'exécutent sur un transport simulé.
 
 ### API des appareils utilisée (v1)
 
@@ -190,6 +200,8 @@ Les photos des machines font partie de l'app (une par `kind`) ; aucune photo des
 
 **Actifs :** la clé de l'appareil (elle peut agir sur des serveurs), les liens avec les serveurs, les métriques et l'historique des accès, et surtout les serveurs eux-mêmes.
 
+**Réseau :** Keel ne répond à Vigil que par le réseau privé, de sorte qu'un attaquant sur l'internet public ne peut pas du tout atteindre l'API des appareils, même avec une clé d'appareil volée.
+
 **Ancres de confiance :** une personne connectée à Keel en tant qu'administrateur, le code affiché dans Keel (code QR ou texte collé), la clé d'identité de Keel, le coffre de clés de l'appareil, et la clé de publication de X Delta Core pour les mises à jour. Le serveur du compte Vigil n'est **pas** une ancre de confiance pour l'accès aux serveurs.
 
 | Menace | Atténuation |
@@ -202,6 +214,8 @@ Les photos des machines font partie de l'app (une par `kind`) ; aucune photo des
 | Appareil perdu ou volé | Clé scellée par le coffre de clés ; révocation dans Keel, effective immédiatement ; révoquer un téléphone révoque les ordinateurs qu'il a délégués. Prévu : verrouillage de l'app par biométrie ou code PIN |
 | Une app ou un processus malveillant qui lit la clé | Graine scellée par le coffre de clés et présente en clair uniquement pendant un appel de signature ; cœur Rust sans `unsafe` ; effacement (zeroization) |
 | Paquet de délégation lu ou falsifié sur le réseau local | AEAD avec une clé dérivée d'un secret affiché uniquement sur l'écran de l'ordinateur, liée à la clé de l'ordinateur |
+| Un attaquant sur l'internet public (balayage, clé d'appareil volée ou requête rejouée) | Les routes Vigil de Keel ne répondent qu'aux plages d'adresses privées (`403 private_network_required` sinon) ; le panneau n'ouvre aucun port pour Vigil sur internet ; l'attaquant devrait d'abord rejoindre le tailnet ou le réseau de l'utilisateur |
+| Un appareil sur le réseau privé qui n'est pas appairé | Il lui faut toujours un code de Keel, le mot de passe de Keel et la 2FA, et l'approbation de l'administrateur ; chaque requête reste signée |
 | Un code d'ordinateur collé qui fuit (chat, e-mail, capture d'écran) | Usage unique, valable 5 minutes ; personne n'entre sans que l'administrateur approuve le code à 6 chiffres dans Keel ; l'app l'efface après la demande |
 | Un serveur de compte compromis ou malveillant | Ne voit que du texte chiffré et des clés publiques ; ne peut pas lire le coffre-fort, ajouter son propre appareil sans qu'une personne compare 6 chiffres sur deux écrans (engagement puis révélation), rejouer un ancien coffre-fort (version et époque vérifiées), ni donner à un appareil l'accès à un serveur. Il peut refuser le service ou supprimer le coffre-fort |
 | Quelqu'un se connecte au compte Vigil de l'utilisateur | Son appareil reste en attente et ne voit rien tant qu'un appareil de confiance ne l'a pas approuvé après comparaison du code à 6 chiffres ; même alors, il n'a aucun accès aux serveurs sans Keel |

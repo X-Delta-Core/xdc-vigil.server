@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../core/models.dart';
 import '../theme.dart';
+import '../widgets/pair_chrome.dart';
+import '../widgets/rings.dart';
+import 'server_screen.dart';
 
 /// Phone pairing after the scan: verify the code, claim, show the 6-digit code, wait for approval in Keel.
 class PairScreen extends StatefulWidget {
@@ -114,125 +117,128 @@ class _PairScreenState extends State<PairScreen> {
     }
   }
 
+  // Canvas Mobile-Pair: scan (step 0, ScannerScreen), server found (1), 6-digit code and confirmation in Keel
+  // (2), paired (3).
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 0, 22, 34),
-            child: switch (_step) {
-              _Step.checking || _Step.claiming => const Center(child: CircularProgressIndicator(color: VigilColors.gold)),
-              _Step.found => _found(),
-              _Step.confirm => _confirm(),
-              _Step.done => _done(),
-              _Step.failed => _failed(),
-            },
+  Widget build(BuildContext context) => switch (_step) {
+        _Step.checking || _Step.claiming => PairStepScaffold(
+            step: _step == _Step.checking ? 1 : 2,
+            steps: 4,
+            content: const [Expanded(child: Center(child: CircularProgressIndicator(color: VigilColors.gold)))],
           ),
-        ),
-      );
+        _Step.found => _found(),
+        _Step.confirm => _confirm(),
+        _Step.done => _done(),
+        _Step.failed => _failed(),
+      };
 
   Widget _found() {
     final o = _offer!;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Eyebrow('Passo 2 de 4'),
-      const SizedBox(height: 8),
-      const Headline('Servidor encontrado'),
-      const SizedBox(height: 22),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(Uri.parse(o.url).host, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 2),
-            Text(o.url, style: const TextStyle(fontFamily: monoFamily, fontSize: 11.5, color: VigilColors.muted)),
-            const SizedBox(height: 14),
-            const Text('A chave do servidor vem no QR code e será verificada na resposta.', style: TextStyle(fontSize: 12.5, color: VigilColors.ok)),
-            const SizedBox(height: 6),
-            Text('Chave ${o.fingerprint}', style: const TextStyle(fontFamily: monoFamily, fontSize: 11, color: VigilColors.muted)),
-          ]),
-        ),
-      ),
-      if (o.plainHttp) ...[
-        const SizedBox(height: 12),
-        const InfoPanel(
-          icon: Icons.warning_amber_rounded,
-          color: VigilColors.warn,
-          text: 'Ligação sem HTTPS numa rede privada. Os pedidos continuam assinados por este dispositivo, mas as respostas não são cifradas. Use só em redes que controla.',
-        ),
-      ],
-      const SizedBox(height: 22),
-      TextField(
-        controller: _name,
-        maxLength: 60,
-        decoration: const InputDecoration(labelText: 'Nome deste dispositivo no Keel', border: OutlineInputBorder()),
-      ),
-      const Spacer(),
-      FilledButton(onPressed: _claimNow, child: const Text('Continuar')),
-    ]);
-  }
-
-  Widget _confirm() {
-    final sas = _claim!.sas;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Eyebrow('Passo 3 de 4'),
-      const SizedBox(height: 8),
-      const Headline('Confirme no Keel'),
-      const SizedBox(height: 8),
-      const Muted('No Keel, confirme que o código abaixo é igual ao mostrado no painel e clique em Autorizar.'),
-      const Spacer(),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (var i = 0; i < sas.length; i++) ...[
-          if (i == 3) const SizedBox(width: 14),
-          Container(
-            width: 46,
-            height: 62,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: VigilColors.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: VigilColors.line2),
-            ),
-            child: Text(sas[i], style: const TextStyle(fontFamily: monoFamily, fontSize: 28, fontWeight: FontWeight.w500)),
+    return PairStepScaffold(
+      step: 1,
+      steps: 4,
+      scroll: true,
+      content: [
+        const PairHeading(eyebrow: 'Passo 2 de 3', title: 'Servidor encontrado'),
+        const SizedBox(height: 22),
+        ServerFoundCard(host: Uri.parse(o.url).host, url: o.url, fingerprint: o.fingerprint, verified: false),
+        if (o.plainHttp) ...[
+          const SizedBox(height: 12),
+          const InfoPanel(
+            icon: Icons.warning_amber_rounded,
+            color: VigilColors.warn,
+            text: 'Ligação sem HTTPS numa rede privada. Os pedidos continuam assinados por este dispositivo, mas as respostas não são cifradas. Use só em redes que controla.',
           ),
         ],
-      ]),
-      const SizedBox(height: 26),
-      const Muted('Um QR fotografado por outra pessoa não basta: o emparelhamento só termina com a confirmação no painel do servidor.', size: 13),
-      const Spacer(),
-      // Waiting state, not an action: muted text (6.59:1) with a progress indicator.
-      const OutlinedButton(
-        onPressed: null,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.muted)),
-          SizedBox(width: 12),
-          Text('A aguardar confirmação…'),
-        ]),
-      ),
-    ]);
+        const SizedBox(height: 22),
+        TextField(controller: _name, maxLength: 60, decoration: pairInput('Nome deste dispositivo no Keel')),
+        const SizedBox(height: 10),
+        const Muted('É o nome que o administrador vê no Keel ao aprovar este dispositivo.', size: 12.5),
+      ],
+      bottom: [FilledButton(onPressed: _claimNow, child: const Text('Continuar'))],
+    );
   }
 
-  Widget _done() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget _confirm() => PairStepScaffold(
+        step: 2,
+        steps: 4,
+        content: [
+          const PairHeading(
+            eyebrow: 'Passo 3 de 3',
+            title: 'Código de verificação',
+            body: 'No Keel, confirme que aparece exatamente este código e carregue em Autorizar.',
+          ),
+          const Spacer(),
+          CodeBoxes(_claim!.sas),
+          const SizedBox(height: 14),
+          const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.check_rounded, size: 16, color: VigilColors.ok),
+            SizedBox(width: 6),
+            Text('Chave do servidor verificada', style: TextStyle(fontSize: 12.5, color: VigilColors.ok)),
+          ]),
+          const SizedBox(height: 26),
+          const Muted('Um QR fotografado por outra pessoa não basta: o emparelhamento só termina com a sua confirmação no painel do servidor.', size: 14),
+          const Spacer(),
+        ],
+        bottom: const [
+          // Waiting state, not an action: muted text (6.59:1) with a progress indicator.
+          OutlinedButton(
+            onPressed: null,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.muted)),
+              SizedBox(width: 12),
+              Text('A aguardar confirmação…'),
+            ]),
+          ),
+        ],
+      );
+
+  Widget _done() {
+    final s = _server!;
+    return PairStepScaffold(
+      step: 3,
+      steps: 4,
+      content: [
         const Spacer(),
-        const Icon(Icons.check_circle_outline, size: 72, color: VigilColors.ok),
+        // The machine Keel reported, in its rings (the same picture as the fleet), with the sage check.
+        Center(
+          child: SizedBox.square(
+            dimension: 170,
+            child: Stack(children: [
+              Center(child: ServerRings(kind: s.kind, size: 160)),
+              const Positioned(right: 0, bottom: 4, child: PairSuccessMark(size: 46)),
+            ]),
+          ),
+        ),
         const SizedBox(height: 22),
-        Text('${_server!.name} emparelhado.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+        PairedTitle(s.name),
         const SizedBox(height: 10),
         Muted(
-          'Permissão ${_server!.isAdmin ? 'Administrador' : 'Operador'}. A chave deste dispositivo foi criada aqui e fica no cofre do sistema.',
+          'Permissão ${s.isAdmin ? 'Administrador' : 'Operador'}. A chave deste dispositivo foi criada aqui e fica no cofre do sistema.',
         ),
         const Spacer(),
-        FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Ver servidores')),
-      ]);
+      ],
+      bottom: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ServerScreen(server: s))),
+          child: const Text('Ver servidor'),
+        ),
+      ],
+    );
+  }
 
-  Widget _failed() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Spacer(),
-        const Icon(Icons.gpp_bad_outlined, size: 64, color: VigilColors.critical),
-        const SizedBox(height: 18),
-        const Text('Emparelhamento interrompido', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 10),
-        Muted(_error),
-        const Spacer(),
-        OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar')),
-      ]);
+  Widget _failed() => PairStepScaffold(
+        step: 1,
+        steps: 4,
+        content: [
+          const Spacer(),
+          const Icon(Icons.gpp_bad_outlined, size: 64, color: VigilColors.critical),
+          const SizedBox(height: 18),
+          const Text('Emparelhamento interrompido', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          Muted(_error),
+          const Spacer(),
+        ],
+        bottom: [OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar'))],
+      );
 }

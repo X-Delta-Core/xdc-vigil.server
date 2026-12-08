@@ -2,10 +2,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
-import '../theme.dart';
 
-/// Photo of each machine type (`assets/servers/<kind>.jpg`, credits in `assets/servers/CREDITS.md`).
-String serverPhotoAsset(HardwareKind k) => 'assets/servers/${k.wire}.jpg';
+/// Photo of each machine type (`assets/servers/<kind>.png`, transparent cut-outs, credits in `assets/servers/CREDITS.md`).
+String serverPhotoAsset(HardwareKind k) => 'assets/servers/${k.wire}.png';
 
 String hardwareKindLabel(HardwareKind k) => switch (k) {
       HardwareKind.macMini => 'Mac mini',
@@ -46,26 +45,44 @@ String hardwareLine(Hardware h) {
   return [hardwareKindLabel(h.kind), if (detail.isNotEmpty) detail].join(' · ');
 }
 
-/// The machine's photo, cropped to fill a circle or a rounded rectangle.
+/// The machine's cut-out (transparent PNG) on the app's own background, with a soft shadow under it.
 class ServerPhoto extends StatelessWidget {
-  const ServerPhoto(this.kind, {super.key, required this.size, this.circle = true, this.height});
+  const ServerPhoto(this.kind, {super.key, required this.size, this.shadow = true});
   final HardwareKind kind;
   final double size;
-  final bool circle;
-  final double? height;
+  final bool shadow;
 
   @override
   Widget build(BuildContext context) {
     final image = Image.asset(
       serverPhotoAsset(kind),
       width: size,
-      height: height ?? size,
-      fit: BoxFit.cover,
-      // Decode at display size; the files are 1200 px wide.
+      height: size,
+      fit: BoxFit.contain,
+      // Decode at display size; the files are 1024 px squares.
       cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+      filterQuality: FilterQuality.medium,
       semanticLabel: hardwareKindLabel(kind),
-      errorBuilder: (_, __, ___) => Container(width: size, height: height ?? size, color: VigilColors.line),
+      errorBuilder: (_, __, ___) => SizedBox.square(dimension: size),
     );
-    return circle ? ClipOval(child: image) : ClipRRect(borderRadius: BorderRadius.circular(14), child: image);
+    if (!shadow) return image;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(alignment: Alignment.center, children: [
+        // A soft contact shadow under the machine.
+        Positioned(
+          bottom: size * 0.04,
+          child: Container(
+            width: size * 0.7,
+            height: size * 0.08,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.all(Radius.elliptical(size * 0.35, size * 0.04)),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: size * 0.08, spreadRadius: size * 0.01)],
+            ),
+          ),
+        ),
+        image,
+      ]),
+    );
   }
 }

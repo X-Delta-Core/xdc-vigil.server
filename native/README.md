@@ -1,44 +1,43 @@
 # Native desktop surfaces
 
-Platform code hosted by the Flutter runners in `app/macos` and `app/windows`. The Flutter side
-(`app/lib/platform/native_bridge.dart`) already sends updates and ignores the channels until they exist.
+On the desktop Vigil is not an app window. It is a strip at the top centre of the screen (in the camera notch
+on Macs that have one, a floating capsule on Windows and on Macs without a notch), always on top and always
+present while Vigil runs. Hover shows the legend, a click, Ctrl+Alt+V (⌃⌥V on macOS) or the tray / menu-bar icon
+expands it into the fleet drawer, and it collapses when the pointer leaves or on Esc. The strip, legend, drawer,
+server page and sheets are Flutter (`app/lib/desktop`); this folder and the runners make the window behave
+like that. Design: the Vigil canvas (boards Main and Desktop-States).
 
-## macOS notch panel (`macos/NotchPanel.swift`)
+## Windows (`windows/`, wired into `app/windows/runner`)
 
-Borderless non-activating `NSPanel` above the menu bar, wrapped around the camera housing
-(`NSScreen.auxiliaryTopLeftArea` / `auxiliaryTopRightArea`); a black capsule on screens without a notch.
-Requires macOS 14 (`UnevenRoundedRectangle`).
+- `vigil_notch_window.{h,cpp}`: the runner's window is a borderless `WS_POPUP` tool window (no taskbar
+  button) that stays topmost at the top centre of the primary display.
+  - Flutter sends `layout` on `xdc.vigil/window` with the shapes it draws. The window region is set to their
+    union, so only the capsule, legend or drawer is visible and clickable; clicks anywhere else go to the apps
+    underneath.
+  - DPI comes from the primary monitor (`GetDpiForMonitor`). Transparency (anti-aliased corners) uses DWM.
+  - It registers Ctrl+Alt+V and keeps the opt-in "Iniciar com o Windows" entry in the HKCU `Run` key.
+- `vigil_tray.{h,cpp}`: notification-area icon. A click opens the drawer. The right-click menu has Abrir a
+  frota, Adicionar servidor (código), Conta Vigil, Definições and Sair do Vigil. The tooltip carries the fleet
+  sentence, and a generic balloon appears on a critical alert (no server names).
+- Wiring: `app/windows/runner/CMakeLists.txt` compiles both files; `flutter_window.cpp` creates them after the
+  plugins are registered and gives them the window messages first; `win32_window.cpp` creates the window with
+  `WS_POPUP`, `WS_EX_TOOLWINDOW | WS_EX_TOPMOST`.
 
-To wire it in (Xcode):
+## macOS (`app/macos/Runner/MainFlutterWindow.swift`)
 
-1. Open `app/macos/Runner.xcworkspace`, drag `native/macos/NotchPanel.swift` into the Runner group
-   (Create folder references off, "Add to target: Runner" on, do not copy).
-2. In `app/macos/Runner/MainFlutterWindow.swift`, after `RegisterGeneratedPlugins(...)`:
-   ```swift
-   NotchController.shared.attach(to: flutterViewController.engine.binaryMessenger)
-   ```
+The Flutter window itself is the notch panel, with the same window settings as the reference notch apps:
+borderless, transparent, level above the menu bar, on every Space and in full-screen spaces, no Dock icon
+(`LSUIElement` in `Info.plist`).
 
-Channel `xdc.vigil/notch`: `update` with `[{"name", "health", "kind"}]`, `show`, `hide`; native sends `open` on click.
-Each machine is drawn as an 18 pt round photo (`kind` selects the Flutter asset `assets/servers/<kind>.jpg`,
-read from `App.framework/Resources/flutter_assets`) with a ring in its health colour.
+- `display` reports the hardware notch (`auxiliaryTopLeftArea` / `auxiliaryTopRightArea`), so Flutter draws the
+  440 x 34 notch bar with the camera gap; without a notch it draws the capsule.
+- Clicks outside the drawn shapes pass through: `ignoresMouseEvents` follows the pointer.
+- Also: a menu-bar item with the same menu as the Windows tray, ⌃⌥V through Carbon `RegisterEventHotKey`, and
+  "Abrir o Vigil ao iniciar sessão" through `SMAppService` (macOS 13+).
 
-## Windows tray (`windows/vigil_tray.h`, `windows/vigil_tray.cpp`)
+`macos/NotchPanel.swift` is the earlier standalone NSPanel prototype (glyph strip only). It is no longer wired in:
+the Flutter window replaces it so the strip and the drawer are one surface. It is kept for its `StateMark`
+reference shapes, which the Flutter glyphs (`app/lib/desktop/notch_style.dart`) follow.
 
-Notification-area icon with the fleet sentence as tooltip and a generic balloon on critical alerts
-(no server names by default). To wire it in:
-
-1. Add `"../../../native/windows/vigil_tray.cpp"` to `add_executable` in `app/windows/runner/CMakeLists.txt`
-   and `"../../../native/windows"` to its include directories.
-2. In `app/windows/runner/flutter_window.h` add a `std::unique_ptr<VigilTray> tray_;` member; create it in
-   `FlutterWindow::OnCreate()` after the plugins are registered:
-   ```cpp
-   tray_ = std::make_unique<VigilTray>(GetHandle(), flutter_controller_->engine()->messenger());
-   ```
-3. At the top of `FlutterWindow::MessageHandler`: `if (tray_ && tray_->HandleMessage(message, wparam, lparam)) return 0;`
-
-Channel `xdc.vigil/tray`: `update` with `{"tooltip", "alert"}`; native sends `open` on click.
-
-## Status
-
-Written against the AppKit/SwiftUI and Win32/Flutter Windows embedding APIs but **not compiled yet**:
-neither is wired into the runners and this repository has not been built on macOS or with Visual Studio.
+**Status:** the Windows side is built and running on Windows 10. The macOS side has not been compiled yet
+(it needs a Mac); CI builds it on macOS runners.

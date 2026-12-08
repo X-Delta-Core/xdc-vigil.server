@@ -114,6 +114,66 @@ fn is_loopback(url: &Url) -> bool {
     }
 }
 
+/// Which network a panel address lives on. Keel only answers Vigil over a private network, so when such a
+/// server cannot be reached the app tells the user to join it (Tailscale or the server's VPN).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NetworkKind {
+    /// `*.ts.net` (MagicDNS / Tailscale Serve), `100.64.0.0/10` or Tailscale's `fd7a:115c:a1e0::/48`.
+    Tailscale,
+    /// RFC 1918, link-local, other ULA (`fc00::/7`), or `.local` / `.lan` / `.internal` / `.home.arpa`.
+    Private,
+    /// Anything else (including unparseable addresses).
+    Public,
+}
+
+impl NetworkKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NetworkKind::Tailscale => "tailscale",
+            NetworkKind::Private => "private",
+            NetworkKind::Public => "public",
+        }
+    }
+}
+
+fn is_tailscale_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            o[0] == 100 && (64..=127).contains(&o[1])
+        }
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            s[0] == 0xfd7a && s[1] == 0x115c && s[2] == 0xa1e0
+        }
+    }
+}
+
+/// Classifies a panel URL (display only; the security checks are in `normalize_panel_url`).
+pub fn network_kind(url: &str) -> NetworkKind {
+    let Ok(u) = Url::parse(url) else { return NetworkKind::Public };
+    let ip = match u.host() {
+        Some(url::Host::Ipv4(ip)) => Some(IpAddr::V4(ip)),
+        Some(url::Host::Ipv6(ip)) => Some(IpAddr::V6(ip)),
+        Some(url::Host::Domain(name)) => {
+            let name = name.to_ascii_lowercase();
+            let name = name.trim_end_matches('.');
+            if name.ends_with(".ts.net") {
+                return NetworkKind::Tailscale;
+            }
+            None
+        }
+        None => return NetworkKind::Public,
+    };
+    match ip {
+        Some(ip) if is_tailscale_ip(ip) => NetworkKind::Tailscale,
+        Some(ip) if is_private_ip(ip) => NetworkKind::Private,
+        Some(_) => NetworkKind::Public,
+        None if is_private_host(&u) => NetworkKind::Private,
+        None => NetworkKind::Public,
+    }
+}
+
 /// True when the panel is reached without TLS (private network). The app warns about it.
 pub fn is_plain_http(url: &str) -> bool {
     url.starts_with("http://")
@@ -207,6 +267,34 @@ mod tests {
         assert!(PairOffer::parse(&uri("http://127.0.0.1:8095", &good_key()), false).is_err());
         assert!(PairOffer::parse(&uri("http://127.0.0.1:8095", &good_key()), true).is_ok());
         assert!(is_plain_http("http://10.0.0.5"));
+        // Tailscale: CGNAT range and Tailscale's IPv6 ULA count as private for plain http.
+        assert!(PairOffer::parse(&uri("http://100.101.102.103:8095", &good_key()), false).is_ok());
+        assert!(PairOffer::parse(&uri("http://[fd7a:115c:a1e0::1]:8095", &good_key()), false).is_ok());
+        assert!(PairOffer::parse(&uri("http://100.128.0.1:8095", &good_key()), false).is_err());
+        // Tailscale Serve: https on a *.ts.net name.
+        assert!(PairOffer::parse(&uri("https://keel.tail1234.ts.net", &good_key()), false).is_ok());
+    }
+
+    #[test]
+    fn network_kinds() {
+        for (url, kind) in [
+            ("https://keel.tail1234.ts.net", NetworkKind::Tailscale),
+            ("https://KEEL.Tail1234.TS.NET.", NetworkKind::Tailscale),
+            ("http://100.64.0.1:8095", NetworkKind::Tailscale),
+            ("http://100.127.255.254", NetworkKind::Tailscale),
+            ("http://[fd7a:115c:a1e0:ab12::1]:8095", NetworkKind::Tailscale),
+            ("http://192.168.1.20:8095", NetworkKind::Private),
+            ("http://10.1.2.3", NetworkKind::Private),
+            ("http://[fd00::1]", NetworkKind::Private),
+            ("http://keel.local:8095", NetworkKind::Private),
+            ("https://panel.example.test", NetworkKind::Public),
+            ("https://ts.net.example.com", NetworkKind::Public),
+            ("http://100.128.0.1", NetworkKind::Public),
+            ("http://8.8.8.8", NetworkKind::Public),
+            ("not a url", NetworkKind::Public),
+        ] {
+            assert_eq!(network_kind(url), kind, "{url}");
+        }
     }
 
     #[test]

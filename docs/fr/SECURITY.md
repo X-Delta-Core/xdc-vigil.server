@@ -39,6 +39,11 @@ Dans le périmètre : les apps de ce dépôt, le cœur Rust partagé, le protoco
 
 Les problèmes dans XDC Keel lui-même peuvent être envoyés à la même adresse.
 
+<a name="private-network"></a>
+## Réseau privé
+
+Vigil ne parle à Keel que par un réseau privé partagé par le serveur et les appareils de l'utilisateur (Tailscale recommandé ; NetBird, ZeroTier, le réseau local ou un autre VPN). Keel refuse toute requête Vigil venant de l'extérieur des plages d'adresses privées, même correctement signée, de sorte que l'API des appareils n'est pas joignable depuis l'internet public. Un signalement qui atteint une route Vigil de Keel depuis l'internet public, ou qui amène l'app à envoyer une clé d'appareil ou une requête signée à une adresse publique qu'elle n'a pas reçue du code de Keel, entre dans le périmètre.
+
 <a name="vigil-account"></a>
 ## Compte Vigil
 

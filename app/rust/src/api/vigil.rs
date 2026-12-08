@@ -12,7 +12,13 @@ use vigil_core::client::{KeelClient, ServerBinding};
 use vigil_core::handoff::{DelegateOffer, HandoffBundle, HandoffEntry};
 use vigil_core::keys::{DeviceKey, KeelKey};
 use vigil_core::pairing::{PairState, Role};
-use vigil_core::qr::is_plain_http;
+use vigil_core::qr::{is_plain_http, network_kind};
+
+/// `tailscale`, `private` or `public` for a panel URL (display only: which network to join when unreachable).
+#[flutter_rust_bridge::frb(sync)]
+pub fn url_network_kind(url: String) -> String {
+    network_kind(&url).as_str().to_owned()
+}
 use vigil_core::PairOffer;
 use zeroize::Zeroizing;
 

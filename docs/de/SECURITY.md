@@ -39,6 +39,11 @@ Im Geltungsbereich: die Apps in diesem Repository, der gemeinsame Rust-Kern, das
 
 Probleme in XDC Keel selbst können an dieselbe Adresse geschickt werden.
 
+<a name="private-network"></a>
+## Privates Netzwerk
+
+Vigil spricht mit Keel nur über ein privates Netzwerk, das sich der Server und die Geräte des Benutzers teilen (Tailscale empfohlen; NetBird, ZeroTier, das lokale Netzwerk oder ein anderes VPN). Keel lehnt jede Anfrage von Vigil von außerhalb privater Adressbereiche ab, auch eine korrekt signierte, sodass die Geräte-API aus dem öffentlichen Internet nicht erreichbar ist. Eine Meldung, die aus dem öffentlichen Internet eine Vigil-Route in Keel erreicht oder die App dazu bringt, einen Geräteschlüssel oder eine signierte Anfrage an eine öffentliche Adresse zu senden, die sie nicht aus dem Code von Keel bekommen hat, liegt im Geltungsbereich.
+
 <a name="vigil-account"></a>
 ## Vigil-Konto
 

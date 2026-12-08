@@ -9,7 +9,8 @@ import 'package:vigil/version.dart';
 /// Runs the generated Windows install script for real against a fake install folder. The "app" is a .cmd
 /// file that writes the start-up marker (success) or does nothing (the script must roll back).
 Future<({Directory root, Directory target, File archive, String marker, Directory dir})> _fixture(bool writesMarker) async {
-  final root = await Directory.systemTemp.createTemp('vigil-install-');
+  // Resolved to the long path: on CI runners the temp folder is often an 8.3 name (C:\Users\RUNNER~1\...).
+  final root = Directory((await Directory.systemTemp.createTemp('vigil-install-')).resolveSymbolicLinksSync());
   final dir = Directory('${root.path}\\updates')..createSync();
   final target = Directory('${root.path}\\Vigil')..createSync();
   final marker = '${dir.path}\\started-9.9.9';
@@ -24,8 +25,34 @@ Future<({Directory root, Directory target, File archive, String marker, Director
     '-Command',
     "Compress-Archive -Path '${staging.path}\\*' -DestinationPath '${archive.path}'",
   ]);
-  expect(zip.exitCode, 0, reason: '${zip.stderr}');
+  expect(zip.exitCode, 0, reason: '${zip.stdout}${zip.stderr}');
   return (root: root, target: target, archive: archive, marker: marker, dir: dir);
+}
+
+/// PID of a process that has already exited, so the script's "wait for Vigil to exit" returns at once
+/// (a made-up PID could belong to a real process on a busy runner).
+Future<int> _exitedPid() async {
+  final p = await Process.start('cmd.exe', ['/c', 'exit']);
+  await p.exitCode;
+  return p.pid;
+}
+
+/// Best-effort: the started .cmd or a scanner may still hold a file in the temp folder for a moment.
+Future<void> _cleanup(Directory root) async {
+  for (var i = 0; i < 10; i++) {
+    try {
+      await root.delete(recursive: true);
+      return;
+    } on FileSystemException {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
+}
+
+/// Everything needed to diagnose a failure on a CI runner without its logs: script output and update.log.
+String _diag(ProcessResult r, Directory dir) {
+  final log = File('${dir.path}\\update.log');
+  return 'exit ${r.exitCode}\nstdout: ${r.stdout}\nstderr: ${r.stderr}\nupdate.log:\n${log.existsSync() ? log.readAsStringSync() : '(none)'}';
 }
 
 void main() {
@@ -48,16 +75,19 @@ void main() {
       target: f.target.path,
       executable: '${f.target.path}\\vigil.cmd',
       marker: f.marker,
-      pid: 999999, // no such process: the script does not wait
+      pid: await _exitedPid(),
     );
     final r = await Process.run(script.command, script.args);
-    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
-    expect(File('${f.target.path}\\version.txt').readAsStringSync(), 'new');
-    expect(File('${f.target.path}.previous\\version.txt').readAsStringSync(), 'old');
-    expect(File(f.marker).existsSync(), isTrue);
-    expect(f.archive.existsSync(), isFalse);
-    expect(File('${f.dir.path}\\update.log').readAsStringSync(), contains('new version started'));
-    await f.root.delete(recursive: true);
+    final why = _diag(r, f.dir);
+    expect(r.exitCode, 0, reason: why);
+    expect(File('${f.target.path}\\version.txt').readAsStringSync(), 'new', reason: why);
+    expect(File('${f.target.path}.previous\\version.txt').readAsStringSync(), 'old', reason: why);
+    expect(File(f.marker).existsSync(), isTrue, reason: why);
+    // The archive is removed, unless a scanner still held it (then the script logs that it kept it).
+    final log = File('${f.dir.path}\\update.log').readAsStringSync();
+    expect(log, contains('new version started'), reason: why);
+    expect(!f.archive.existsSync() || log.contains('archive kept'), isTrue, reason: why);
+    await _cleanup(f.root);
   }, skip: !Platform.isWindows, timeout: const Timeout(Duration(minutes: 2)));
 
   test('Windows install script rolls back when the new version does not start', () async {
@@ -68,13 +98,14 @@ void main() {
       target: f.target.path,
       executable: '${f.target.path}\\vigil.cmd',
       marker: f.marker,
-      pid: 999999,
+      pid: await _exitedPid(),
     );
     final r = await Process.run(script.command, script.args);
-    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
-    expect(File('${f.target.path}\\version.txt').readAsStringSync(), 'old');
-    expect(File('${f.target.path}.failed\\version.txt').readAsStringSync(), 'new');
-    expect(File('${f.dir.path}\\update.log').readAsStringSync(), contains('previous version restored'));
-    await f.root.delete(recursive: true);
+    final why = _diag(r, f.dir);
+    expect(r.exitCode, 0, reason: why);
+    expect(File('${f.target.path}\\version.txt').readAsStringSync(), 'old', reason: why);
+    expect(File('${f.target.path}.failed\\version.txt').readAsStringSync(), 'new', reason: why);
+    expect(File('${f.dir.path}\\update.log').readAsStringSync(), contains('previous version restored'), reason: why);
+    await _cleanup(f.root);
   }, skip: !Platform.isWindows || Platform.environment['VIGIL_SLOW_TESTS'] == null, timeout: const Timeout(Duration(minutes: 3)));
 }

@@ -53,7 +53,7 @@ Chaque utilisateur exécute déjà **XDC Keel** sur les serveurs qu'il veut surv
 ## 4. Principes
 
 1. **La sécurité d'abord.** La sécurité est l'architecture, pas une fonctionnalité. Quand une exigence entre en conflit avec la sécurité, la sécurité l'emporte et l'exigence change.
-2. **Aucune nouvelle porte sur le serveur.** Vigil ne demande jamais au serveur d'ouvrir un port pour lui.
+2. **Aucune nouvelle porte sur le serveur.** Vigil ne demande jamais au serveur d'ouvrir un port pour lui, et ne lui parle que par un réseau privé (Tailscale recommandé), jamais par l'internet public.
 3. **La confiance vient uniquement de Keel, devant une personne.** Un code affiché dans Keel, mot de passe, 2FA, et un administrateur qui approuve l'appareil. Le compte Vigil facultatif ne donne jamais accès à un serveur.
 4. **Les clés restent sur l'appareil.** Chaque appareil a sa propre paire de clés, protégée par le coffre de clés de la plateforme. Keel ne conserve que des clés publiques.
 5. **Rien ne change sans confirmation.** Chaque action est confirmée sur l'appareil, exécutée par Keel et enregistrée dans le journal d'audit de Keel.
@@ -63,13 +63,13 @@ Chaque utilisateur exécute déjà **XDC Keel** sur les serveurs qu'il veut surv
 
 ### 5.1 Ordinateur : macOS et Windows
 
-L'ordinateur répond à la question principale depuis l'encoche de la caméra, en trois niveaux de détail.
+L'ordinateur répond à la question principale depuis l'encoche de la caméra, en trois niveaux de détail. **Il n'y a pas de fenêtre d'app ordinaire** : la bande est l'app, et tout s'ouvre depuis elle.
 
 | Niveau | Ce que voit l'utilisateur |
 |---|---|
 | **1 · Encoche fermée** | Une bande noire prolonge l'encoche des deux côtés. À gauche : un symbole par élément surveillé (point = serveur, petit carré = site publié, point creux = pas de contact, très petit point = maintenance). À droite : les tunnels ouverts avec le temps restant, et l'anneau de disponibilité de la flotte. Gris quand tout va bien, ambre pour un avertissement, corail pour un problème critique |
 | **2 · Survol** | Une légende descend avec chaque symbole, son nom et son état sur une ligne (« admin.example.com · certificat expire dans 6 j »). Pied : « Clic pour ouvrir · clic droit pour les Paramètres » |
-| **3 · Clic : le tiroir de la flotte** | En-tête avec un résumé d'une ligne et un sélecteur Complet / Léger ; chaque machine sous forme de trois anneaux concentriques (disque, mémoire, CPU) autour de sa photo, celle qui demande de l'attention plus grande et au centre ; un emplacement en pointillés pour en appairer une autre ; en mode Complet, une bande d'indicateurs, des cartes pour l'alerte principale, le tunnel actif et la dernière activité ; une barre de recherche et de commandes (`Ctrl+Alt+V` / `⌃⌥V`) ; la légende des anneaux |
+| **3 · Clic : le tiroir de la flotte** | Un clic, l'icône de la zone de notification ou de la barre des menus, ou `Ctrl+Alt+V` / `⌃⌥V` l'ouvre. En-tête avec un résumé d'une ligne, un sélecteur Completo / Leve, **Análise** et **Definições** ; chaque machine sous forme de trois anneaux concentriques (disque, mémoire, CPU) autour de sa photo, celle qui demande de l'attention plus grande et au centre ; un emplacement en pointillés pour en appairer une autre ; en Completo, une bande d'indicateurs (cible : des cartes pour l'alerte principale, le tunnel actif et la dernière activité) ; une barre de recherche ; la légende des anneaux. La page du serveur, l'appairage, le compte, les paramètres et l'analyse s'ouvrent dans le tiroir |
 
 Comportement des états sur la bande :
 
@@ -94,11 +94,12 @@ Comportement des états sur la bande :
 
 Les confirmations apparaissent dans le tiroir lui-même (« Redémarrer nginx sur prod-web-01 ? C'est inscrit au journal d'audit de Keel. »), puis le résultat.
 
-**Fenêtre principale** pour les tâches plus longues, qui s'ouvre sur **Analyse** avec une période de 24 h, 7 j ou 30 j : indicateurs (disponibilité, CPU moyen et pic, trafic, accès bloqués, alertes ouvertes), un tableau comparatif de toutes les machines, les tendances CPU des machines les plus chargées, une prévision de disque triée par celle qui se remplit en premier, les accès par jour et les IP avec le plus de tentatives, les alertes ouvertes et les tunnels en cours, et un rapport PDF de la période. L'historique est conservé chiffré sur l'appareil ; aucun serveur de X Delta Core ne le stocke.
+**Análise**, ouverte depuis le tiroir (aujourd'hui : un tableau des valeurs actuelles de chaque serveur), avec pour cible une période de 24 h, 7 j ou 30 j : indicateurs (disponibilité, CPU moyen et pic, trafic, accès bloqués, alertes ouvertes), un tableau comparatif de toutes les machines, les tendances CPU des machines les plus chargées, une prévision de disque triée par celle qui se remplit en premier, les accès par jour et les IP avec le plus de tentatives, les alertes ouvertes et les tunnels en cours, et un rapport PDF de la période. L'historique est conservé chiffré sur l'appareil ; aucun serveur de X Delta Core ne le stocke.
 
 **Autres surfaces de bureau :**
-- **Panneau de la barre des menus (macOS) :** la flotte en une phrase, un petit anneau par serveur, une liste « Vous attend » et des raccourcis.
-- **Windows et Mac sans encoche :** la même rangée de symboles dans une capsule noire centrée en haut de l'écran, avec la même légende et le même tiroir. Sous Windows, aussi une icône et un panneau dans la zone de notification. Raccourci `Ctrl+Alt+V`.
+- **Zone de notification et barre des menus :** une icône dans la zone de notification de Windows et dans la barre des menus de macOS, avec Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições et Sair. Prévu sous macOS : un panneau dans la barre des menus avec la flotte en une phrase, un petit anneau par serveur, une liste « Vous attend » et des raccourcis.
+- **Windows et Mac sans encoche :** la même rangée de symboles dans une capsule noire centrée en haut de l'écran, toujours au premier plan, avec la même légende et le même tiroir. Raccourci `Ctrl+Alt+V` (`⌃⌥V` sous macOS).
+- **Démarrage avec le système :** en option dans Definições, désactivé par défaut.
 - **Paramètres :** serveurs, alertes et seuils, apparence (accent, densité, métriques des anneaux, ce qu'affiche l'encoche fermée : tous les signaux, les alertes seulement, ou rien), ouverture au survol, son et raccourci global, toujours avec « restaurer les valeurs par défaut ».
 - **Premier lancement :** explique l'appairage par code QR, demande les autorisations nécessaires (notifications ; la caméra uniquement là où une caméra est utilisée) et laisse l'utilisateur choisir Complet ou Léger.
 - **Mode démo** avec des données fictives, pour les présentations et les captures d'écran publiques sans exposer de vrais serveurs.
@@ -138,13 +139,15 @@ Un agent léger, signé et notarié (`.pkg` sur macOS, `.msi` sous Windows) pour
 | P6 | Les deux écrans affichent le même **code à 6 chiffres**. L'appairage n'aboutit qu'après que l'administrateur l'a comparé et a cliqué sur **Approuver** dans Keel. Les demandes non approuvées expirent au bout de **5 minutes** |
 | P7 | Keel conserve la clé publique de l'appareil, son nom, sa plateforme et son rôle, le compte qui l'a appairé, le téléphone qui l'a délégué (pour un ordinateur), l'adresse du panneau, et quand et depuis quelle IP il a été vu pour la dernière fois. Jamais une clé privée |
 | P8 | Chaque requête ultérieure est **signée**, limitée dans le temps et à usage unique (section 10) |
+| P9 | **Réseau privé uniquement.** Vigil n'atteint Keel que par un réseau privé partagé par le serveur et les appareils de l'utilisateur : Tailscale (recommandé), NetBird, ZeroTier, le réseau local ou un autre VPN. L'adresse contenue dans le code de Keel est l'adresse privée du serveur ; Keel refuse de créer un code tant que le réseau n'est pas prêt et refuse les requêtes Vigil venant de l'extérieur des plages privées. L'app affiche une liste de vérification avant l'appairage et, lorsqu'un appareil est hors du réseau, le signale et propose d'ouvrir ou d'installer Tailscale |
 
 ### 6.2 Ce que fait l'utilisateur
 
-1. Dans Keel : **Paramètres → Vigil → Appairer**, mot de passe et 2FA, choix du rôle. Un code QR apparaît.
-2. Sur le téléphone : **Flotte → Appairer**, scanner le code.
-3. Le téléphone affiche un code à 6 chiffres. Dans Keel, l'administrateur vérifie qu'il correspond et approuve.
-4. Le serveur apparaît dans la flotte sur le téléphone.
+1. Une fois : dans Keel, **Paramètres → Vigil → Rede privada da aplicação**, configurer Tailscale (ou un autre réseau privé) ; installer Tailscale sur le téléphone et se connecter avec le même compte.
+2. Dans Keel : **Paramètres → Vigil → Appairer**, mot de passe et 2FA, choix du rôle. Un code QR apparaît.
+3. Sur le téléphone : **Flotte → Appairer**, confirmer la liste de vérification du réseau privé, scanner le code.
+4. Le téléphone affiche un code à 6 chiffres. Dans Keel, l'administrateur vérifie qu'il correspond et approuve.
+5. Le serveur apparaît dans la flotte sur le téléphone.
 
 Cible : du code QR au premier graphique en **moins de 60 secondes** (section 12).
 
@@ -221,7 +224,7 @@ La spécification décrit aussi un rôle **lecture seule** (état et alertes uni
 ### Sécurité (d'abord)
 - Appairage exactement comme à la section 6. Toute vérification qui échoue arrête le flux ; il n'existe pas de « continuer quand même ».
 - Chaque requête après l'appairage porte `X-Vigil-Device`, `X-Vigil-Time`, `X-Vigil-Nonce` et une `X-Vigil-Signature` Ed25519 sur la méthode, le chemin, l'heure, le nonce et le hash du corps. Aucun jeton porteur.
-- HTTPS, sauf pour un panneau à une adresse de réseau privé (par exemple `192.168.1.20` ou `server.local`), qui peut utiliser HTTP simple avec un avertissement visible ; aucune redirection suivie ; taille des réponses plafonnée.
+- Réseau privé uniquement (P9) : Keel ne répond à Vigil que depuis des plages d'adresses privées. HTTPS lorsque le réseau le fournit (Tailscale Serve), sinon HTTP simple sur le réseau privé avec un avertissement visible ; aucune redirection suivie ; taille des réponses plafonnée.
 - Les mots de passe et les codes 2FA transitent vers Keel et ne sont jamais conservés par Vigil.
 - Conservé sur l'appareil, chiffré au repos : les serveurs appairés (adresse, clé de Keel épinglée, identifiant de l'appareil, rôle), les préférences, un cache des métriques récentes. Jamais conservé : mots de passe, codes 2FA, contenu de fichiers, variables d'environnement, identifiants de bases de données.
 - Verrouillage de l'app par biométrie ou code PIN ; verrouillage automatique après une période en arrière-plan (2 minutes par défaut, configurable).
@@ -284,8 +287,8 @@ Adaptées du plan de livraison de la spécification à la pile choisie (Flutter 
 |---|---|---|
 | **0 · Cœur et protocole** | `vigil-core` (QR, appairage, clés, requêtes signées, client Keel), vecteurs de vérification croisée, module Vigil de Keel | Un appareil s'appaire avec un serveur Keel de test et lit son résumé, et le journal d'audit de Keel le montre |
 | **1 · Android** | App pour téléphone : appairage par code QR, Flotte, Alertes, Tunnels, Compte, coffre de clés, biométrie | Appairer un serveur depuis le téléphone et ouvrir Keel depuis celui-ci |
-| **2 · macOS** | Bande de l'encoche, légende, tiroir avec anneaux, page du serveur, panneau de la barre des menus, délégation depuis le téléphone | Ouvrir le Keel d'un serveur distant en 2 clics, sans aucun port ouvert sur celui-ci |
-| **3 · Windows** | Capsule, zone de notification et panneau, Windows Hello | Parité avec macOS |
+| **2 · macOS** | Bande de l'encoche, légende, tiroir avec anneaux, page du serveur, élément et panneau de la barre des menus, délégation depuis le téléphone | Ouvrir le Keel d'un serveur distant en 2 clics, sans aucun port ouvert sur celui-ci |
+| **3 · Windows** | Capsule, légende, tiroir, menu de la zone de notification, Windows Hello | Parité avec macOS |
 | **4 · Revue de sécurité** | Revue de sécurité externe et test d'intrusion du protocole et des apps | Aucun constat critique ou élevé ouvert |
 | **5 · Protocole v2** | Relais pour les serveurs sans adresse publique, push chiffré, actions rapides au-delà de la v1, rôle lecture seule, réponses signées | Convenu et implémenté dans Vigil et Keel ensemble |
 | **6 · iOS** | App iOS et widgets | Parité avec Android |
@@ -295,7 +298,7 @@ Adaptées du plan de livraison de la spécification à la pile choisie (Flutter 
 
 | Sujet | Risque ou question | Réponse actuelle |
 |---|---|---|
-| Encoche sur macOS | Apple n'a pas d'API officielle pour l'encoche | Un `NSPanel` sans bordure au-dessus de la barre des menus, placé à l'aide des zones supérieures auxiliaires de l'écran ; une capsule sur les écrans sans encoche |
+| Encoche sur macOS | Apple n'a pas d'API officielle pour l'encoche | La propre fenêtre sans bordure de l'app au-dessus de la barre des menus, placée à l'aide des zones supérieures auxiliaires de l'écran, qui laisse passer les clics en dehors de la bande ; une capsule sur les écrans sans encoche |
 | Ed25519 et coffres de clés matériels | La Secure Enclave ne signe qu'en P-256 ; Ed25519 dans Android Keystore dépend de l'appareil | La graine Ed25519 est scellée par le coffre de clés de la plateforme et utilisée uniquement dans le cœur Rust pour signer (voir l'[architecture](architecture.md#keys-and-keystores)) |
 | Délégation à l'ordinateur sans réseau partagé | Le transfert exige que le téléphone et l'ordinateur soient sur le même réseau local | Le contrat 6.1 couvre le cas local ; avec le compte Vigil facultatif, la transmission scellée passe par la boîte aux lettres du compte ; un ordinateur sans téléphone peut s'appairer avec un code de Keel |
 | Authenticité des réponses après l'appairage | La v1 signe les requêtes, pas les réponses ; les réponses reposent sur TLS | Proposé pour la v2 : Keel signe les réponses avec sa clé d'identité |

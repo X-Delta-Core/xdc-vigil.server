@@ -17,6 +17,25 @@ O Vigil compartilha a identidade do [XDC Keel](https://github.com/X-Delta-Core/x
 
 Onde o app ainda não segue uma parte deste documento, a seção [No app hoje](#in-the-app-today) diz isso.
 
+## Marca
+
+<img src="../assets/v1/ds-brand-br.svg" width="100%" alt="A marca do XDC Vigil, um olho cuja pupila é uma pilha de servidores de duas unidades: dourado sobre quase preto, dourado escuro sobre marfim, a sua área de proteção, e a marca em 64, 32, 24 e 16 px."/>
+
+**A marca** é um olho cuja pupila é uma pilha de servidores de duas unidades, cada unidade com a sua luz de estado: vigiar os servidores. Ela é desenhada no gradiente dourado da X Delta Core (`#F3DFA9` → `#CFA95F` → `#9A7532`). A fonte é `docs/assets/brand/vigil-mark.svg`: caminhos feitos só de linhas retas e arcos de círculo, para que ela possa ser renderizada sem uma biblioteca SVG.
+
+| Arquivo | Uso |
+|---|---|
+| `vigil-mark.svg` | A marca sobre fundo transparente (mestre) |
+| `vigil-mark-dark.svg` | Sobre `#07090A`, gradiente dourado |
+| `vigil-mark-light.svg` | Sobre marfim `#F4F1EA`, dourado escuro sólido `#8A6420` (4.74:1) |
+| `vigil-logo.svg`, `vigil-logo-dark.svg`, `vigil-logo-light.svg` | A marca e o logotipo "Vigil" em Fraunces itálico 500 |
+
+- **Área de proteção:** a margem do próprio arquivo mestre, 152 de 1024 unidades (cerca de 15 %) de cada lado do olho. Mantenha-a livre de texto e de outras formas; num bloco de ícone de app, a marca fica dentro dessa margem.
+- **Tamanho mínimo:** 16 px (o menor ícone do Windows). Em 24 px ou menos, o script de ícones desenha o olho 18 % maior para que a pupila continue visível.
+- **Cor:** o gradiente dourado sobre fundos escuros (a sua parada mais escura dá 4.72:1 sobre `bg`); `#8A6420` sólido sobre fundos claros. Não a recolora numa cor de estado e não a desenhe sobre uma foto.
+- **Onde é gerada:** `python tools/app_icons.py` gera todas as variantes a partir de `vigil-mark.svg`: os SVGs escuro e claro, os PNGs do cabeçalho dentro do app, o `.ico` do Windows (16 a 256 px, usado também pela bandeja e pelo instalador), os ícones de app do macOS e do iOS, o ícone de volume do DMG, a imagem de abertura do iOS e o ícone de launcher e a splash do Android. Edite o SVG mestre e depois rode o script. Os cartões da documentação desenham os mesmos caminhos (`docs/assets/tools/build_docs_assets.py`).
+- **XDC Vigil e X Delta Core:** a marca do Vigil identifica o app; a marca da X Delta Core fica nas páginas da própria X Delta Core.
+
 ## Cor
 
 <img src="../assets/v1/ds-palette-br.svg" width="100%" alt="Tokens de cor do Vigil: superfícies, texto e destaque dourado, e os cinco estados."/>
@@ -52,7 +71,18 @@ A segunda coluna é a constante em `VigilColors` (`app/lib/theme.dart`); um tra�
 | `maint` | `maintenance` | `#8FA8C8` azul ardósia | `#3F6390` | Manutenção, alertas silenciados |
 | `idle` | `muted` | `#8C9699` | `#5D6678` | Tudo bem no notch: os símbolos são cinza, não verdes. Também "sem contato" (vazado) |
 
-A faixa do notch no macOS (`native/macos/NotchPanel.swift`) repete esses valores em Swift: `idle` `#8C9699` para "ok" e "unknown", `warn` `#E7B75F`, `crit` `#F4AFA3`, e `gold` `#DFBD72` para o anel da frota.
+A faixa e a gaveta do desktop (`app/lib/desktop/notch_style.dart`) usam os mesmos valores de estado e acrescentam algumas superfícies escuras próprias:
+
+| Token | `NotchColors` | Valor | Uso |
+|---|---|---|---|
+| `notch-border` | `border` | `#1A2024` | Borda da legenda, da gaveta e da gaveta da cápsula |
+| `notch-card` | `card` | `#0B0E10` | Cards dentro da gaveta e da página do servidor |
+| `notch-divider` | `divider` | `#14191C` | Divisórias dentro da gaveta |
+| `notch-row` | `rowLine` | `#12171A` | Linhas entre as linhas da tabela (Análise) |
+| `notch-dim` | `dim` | `#5E686C` | Dicas e teclas: o rodapé da legenda, "Ctrl Alt V" |
+| `notch-ring-track` | `uptimeTrack` | `#1F262A` | Trilho do anel da frota na faixa |
+
+`notch-dim` sobre preto tem 3.67:1: é usado só para dicas de 11 px ou mais que repetem algo dito em outro lugar, nunca para informação de que o usuário precisa.
 
 No notch, **tudo bem é cinza**. O verde é usado para "operacional" em páginas e chips, nunca como sinal constante na faixa.
 
@@ -127,9 +157,10 @@ As três famílias são usadas hoje nas imagens da documentação. O app ainda n
 | Token | Valores |
 |---|---|
 | Espaço (base de 4 px) | `4` `8` `12` `16` `20` `24` `32` `48` |
-| Raio | `6` chips dentro de linhas · `12` controles, blocos, os cantos inferiores da faixa do notch · `14` painéis de informação, linhas de lista, caixas do código de pareamento · `16` botões no app, cards · `20` janelas e cards grandes (o `Card` do app) · `28` cantos inferiores da gaveta · `pill` chaves, chips de status |
+| Raio | `6` chips dentro de linhas · `10` botões do cabeçalho da gaveta · `12` controles, blocos · `14` painéis de informação, linhas de lista, cards na gaveta, caixas do código de pareamento · `16` botões no celular · `18` os cantos inferiores da barra do notch · `20` cards grandes no celular (o `Card` do app) · `22` a legenda ao passar o mouse · `24` a gaveta no modo cápsula · `36` os cantos inferiores da gaveta sob um notch · `pill` a cápsula, chaves, pills de status |
 | Altura de controle | `28` compacto · `36` padrão · `44` toque (alvo de toque mínimo no celular e em telas sensíveis ao toque) · `54` botões de largura total no celular |
-| Faixa do notch | Tão alta quanto o notch do hardware (32 px para a cápsula em telas sem notch); cada máquina com uma foto de 18 px e uma marca de estado de 9 px, a 6 px umas das outras |
+| Faixa do desktop | Sob um notch: tão alta quanto o notch do hardware e com pelo menos 440 px de largura, com a largura da câmera vazia no meio (alternativa: 34 px de altura, vão de 190 px). Cápsula (Windows, Macs sem notch): 30 px de altura, 10 px abaixo da borda superior. Um símbolo de 7 px por servidor, a cerca de 6 px uns dos outros; quadrados de site de 6 px; um anel da frota de 14 px |
+| Painéis do desktop | Legenda com 420 px de largura; gaveta com 960 px de largura; página do servidor com até 786 px de altura; sheets com 660 px de altura |
 | Ícones | 16 px com traço de 1.6 px, pontas e junções arredondadas |
 
 ## Movimento
@@ -137,13 +168,16 @@ As três famílias são usadas hoje nas imagens da documentação. O app ainda n
 | Token | Valor | Uso |
 |---|---|---|
 | `ease` | `cubic-bezier(.2, .7, .2, 1)` | Padrão para toda transição |
-| `spring-open` | cerca de 320 ms, leve ultrapassagem | A gaveta abrindo a partir do notch; Completo e Leve se transformando um no outro |
+| `notch-resize` | 260 ms, ease out (cúbica) | O painel mudando de tamanho entre a gaveta, a página do servidor e as sheets (no app, a própria gaveta aparece sem transição a partir da faixa) |
+| `notch-switch` | 180 ms de fusão cruzada | Mudar o que o painel mostra |
+| `hover-delay` | 250 ms | Antes de a legenda abrir embaixo da faixa |
+| `leave-collapse` | 450 ms | Depois que o ponteiro sai, a gaveta ou a página do servidor se recolhe de volta na faixa (não enquanto o campo de busca tem o foco; as sheets continuam abertas) |
 | `fast` | 150 ms | Passar o mouse, pressionar, trocar de aba |
 | `ring-draw` | 1.2 a 1.6 s, `ease` | Os anéis se desenhando na primeira exibição; as atualizações seguintes animam até o novo valor em 700 ms |
-| `warn-hold` | 4 s | Por quanto tempo a faixa mostra o motivo de um aviso novo |
-| `crit-pulse` | 1.1 s em cada sentido, ease in and out | Um símbolo crítico esmaece entre opacidade total e 45 % até ser visto (`NotchPanel.swift`, `StatusDot`) |
+| `warn-hold` | 4 s | Por quanto tempo a faixa mostra o motivo de um aviso novo ou de uma perda de contato; um motivo crítico fica até a gaveta abrir |
+| `crit-pulse` | 1.2 s em cada sentido na faixa (1.1 s no `StatusDot` do celular) | Um símbolo crítico esmaece até 55 % e o seu halo cresce 1.5 px, até ser visto |
 
-Com **reduzir movimento** ativado: a gaveta e a chave Completo / Leve viram um esmaecimento de 150 ms, os anéis aparecem já no seu valor, e o símbolo crítico para de pulsar e fica totalmente coral (a faixa do notch já lê a configuração do sistema). Os gráficos se atualizam sem deslizar.
+Com **reduzir movimento** ativado, o símbolo crítico para de pulsar e fica totalmente coral (a faixa e o celular leem a configuração do sistema). Previsto para a mesma configuração: a gaveta abrindo com um esmaecimento de 150 ms e os anéis aparecendo já no seu valor.
 
 ## Componentes
 
@@ -151,25 +185,39 @@ Com **reduzir movimento** ativado: a gaveta e a chave Completo / Leve viram um e
 
 ### Símbolos do notch
 
-| Símbolo | Significa | Na faixa do notch hoje |
+| Símbolo | Significa | Na faixa do desktop hoje |
 |---|---|---|
-| Foto redonda do tipo da máquina, 18 px, com um anel de 1.2 px na cor do estado, seguida, 3 px depois, pela sua marca de estado | Um servidor | Sim; a foto fica esmaecida em 55 % quando sem contato |
-| Marca de estado, caixa de 9 px: ponto cheio (7 px) | Tudo bem, em `idle` | Sim |
-| Marca de estado: triângulo | Aviso, em `warn` | Sim |
-| Marca de estado: losango, pulsando | Crítico, em `crit` | Sim |
-| Marca de estado: ponto vazado (7 px, traço de 1.2 px) | Sem contato, em `idle` | Sim |
-| Quadrado arredondado, 6 px | Um site publicado (resposta HTTP e certificado) | Previsto |
+| Ponto, 7 px, `idle` | Um servidor, tudo bem | Sim |
+| Triângulo, 7 px, `warn`, com um halo de 22 % | Um servidor com um aviso | Sim |
+| Losango, 7 px, `crit`, com um halo, pulsando | Um servidor crítico | Sim |
+| Ponto vazado, 7 px, traço de 1.5 px, `idle` | Um servidor sem contato | Sim |
+| Quadrado arredondado, 6 px, raio 1.5, `idle` | Um site publicado (no máximo 12) | Sim, sempre cinza: a saúde por site está prevista |
+| Anel pequeno, 14 px, traço de 2.6 px | Parte dos servidores em contato agora: `ok` em 100 %, `warn` a partir de 50 %, `crit` abaixo | Sim |
 | Ponto pequeno, 3.6 px | Em manutenção, alertas silenciados | Previsto |
 | Cadeado dourado + contagem regressiva (mono) | Um túnel aberto e o tempo restante | Previsto |
-| Anel pequeno, 11 px, traço de 1.6 px | Disponibilidade da frota em 30 dias | Desenhado em `gold` com um valor fixo; ainda não recebe dados |
 
-A **forma** do símbolo diz o que ele é e a sua **cor** diz como ele está (`idle`, `warn`, `crit`, `maint`), então um estado nunca é indicado só pela cor. A legenda ao passar o mouse repete cada símbolo com o nome e o estado em palavras. As marcas de estado seguem esta regra: cada estado tem a sua própria forma, além da cor (`StateMark` em `native/macos/NotchPanel.swift`; as mesmas formas são o `StatusDot` do app em `app/lib/widgets/rings.dart`, desenhado numa caixa 1.35 vez o seu tamanho, que também informa o estado em palavras aos leitores de tela). Se uma foto faltar no build, a marca de estado aparece sozinha. A faixa do macOS com essas marcas ainda não foi compilada; ela precisa de um Mac.
+A **forma** do símbolo diz o que ele é e a sua **cor** diz como ele está, então um estado nunca é indicado só pela cor: cada estado tem a sua própria forma (`NotchGlyph` em `app/lib/desktop/notch_style.dart`; o `StatusDot` do celular em `app/lib/widgets/rings.dart` usa as mesmas formas). Os leitores de tela recebem o estado em palavras ("Tudo bem", "Aviso", "Crítico", "Sem contacto"). A legenda ao passar o mouse repete cada servidor com o seu nome e o motivo em palavras. A faixa não mostra fotos; as fotos ficam na gaveta.
 
-### Faixa do notch, legenda e gaveta
+### Faixa do desktop, legenda e gaveta
 
-- **Faixa:** preto `notch`, prolongando o notch do hardware para os dois lados (110 px de cada lado) com cantos inferiores arredondados de 12 px; símbolos à esquerda, túneis e o anel da frota à direita. Em telas sem notch, o mesmo conteúdo numa cápsula preta, de 260 por 32 px, centralizada no topo. No Windows a cápsula está prevista; hoje há um ícone na bandeja.
-- **Legenda (prevista):** desce ao passar o mouse; uma linha por símbolo (símbolo, nome em 700, "· estado" na cor do estado); rodapé "Clique para abrir · botão direito para Configurações".
-- **Gaveta (prevista):** preto `notch`, borda `line` de 1 px, cantos inferiores de 28 px. Cabeçalho com o resumo da frota e a chave Completo / Leve; anéis; no modo Completo, indicadores e cards; barra de comandos; legenda dos anéis.
+No computador, o Vigil não tem uma janela comum: ele é esta faixa, sempre visível no topo da tela, ao centro, e tudo abre a partir dela.
+
+- **Faixa sob um notch (macOS):** preto `notch`, em volta do notch do hardware, tão alta quanto o notch, com pelo menos 440 px de largura e cantos inferiores arredondados de 18 px. Símbolos de servidor e quadrados de site à esquerda da câmera, o anel da frota à direita.
+- **Cápsula (Windows, Macs sem notch):** uma pill preta de 30 px de altura, 10 px abaixo da borda superior, centralizada, com uma borda `line` de 1 px e espaçamento interno de 16 px; símbolos de servidor, uma divisória fina, quadrados de site e o anel da frota. Sem servidores: a marca do Vigil e "Vigil · sem servidores".
+- **Mensagem de motivo:** quando um servidor passa para aviso, crítico ou sem contato, o nome e o motivo aparecem na faixa ("api-eu-01 · disco 86 %") em 11.5 px 700, em `warn`, `crit` (800) ou `text-soft`. Ela some depois de 4 s; uma crítica fica, com um contorno coral na faixa, até a gaveta abrir.
+- **Legenda:** depois de 250 ms com o mouse em cima, um painel preto de 420 px de largura, 10 px abaixo da faixa, raio 22, borda `notch-border`, sem sombra. Uma linha por servidor: símbolo, nome (13 px 700), motivo (em `warn` ou `crit` quando precisa de atenção). Rodapé em `notch-dim`: "Clique para abrir · clique direito para Definições". Clicar nela abre a gaveta.
+- **Abertura:** um clique na faixa, o ícone da bandeja ou da barra de menus, ou **Ctrl+Alt+V** (**⌃⌥V** no macOS) abre a gaveta; o atalho também põe o cursor no campo de busca. Um clique com o botão direito abre Definições. **Esc**, um clique na faixa ou o ponteiro saindo por 450 ms a recolhem.
+- **Gaveta:** 960 px de largura, preta, borda `notch-border`, sem sombra; cantos inferiores de 36 sob um notch, 24 em volta toda no modo cápsula (os símbolos da cápsula, a tecla "Ctrl Alt V" e o anel ficam na linha de cima dela). Conteúdo, de cima para baixo:
+  - cabeçalho: "Frota", "N máquinas · N sites" e o número de avisos em `warn`; uma chave segmentada **Completo / Leve** (Completo por padrão, não memorizada); botões **Análise** e **Definições** (34 px, raio 10, ícone `gold`);
+  - até cinco servidores como anéis em volta das suas fotos, o mais urgente maior (anel de 196 px) no meio e os outros com 120 px; no modo Completo cada bloco acrescenta os três valores, uma linha com tempo ligado, sites e tipo de máquina, e uma pill de motivo; um bloco tracejado **Emparelhar** (círculo de 84 px) abre "Adicionar servidor";
+  - no modo Completo, quatro números ao vivo: sites publicados, alertas ativos, servidores em contato, CPU média;
+  - um campo de busca (44 px, raio 15) pelo nome ou endereço de um servidor, com a tecla "Ctrl Alt V"; Enter abre o primeiro resultado;
+  - rodapé: a legenda dos anéis (Disco, Memória, CPU, de fora para dentro) e "Pedidos assinados · rede privada".
+- **Página do servidor (na gaveta):** "‹ Frota", um anel de 132 px, o nome (28 px), uma pill de status, hardware e sistema, versão do Keel, host, tempo ligado e papel; **Abrir Keel**, **Túnel 15 min** (só Administrador) e **Remover** (com uma barra de confirmação); abas **Desempenho**, **Alertas** e **Acesso**.
+- **Sheets (na gaveta, 660 px de altura, "‹ Frota" para voltar):** **Adicionar servidor** (a verificação da rede privada e dois cards, "Receber de um telemóvel" e "Adicionar com código"), **Conta Vigil**, **Definições** e **Análise da frota**.
+- **Definições:** "Iniciar com o Windows" / "Abrir o Vigil ao iniciar sessão" (desativado por padrão), Conta Vigil, a versão e **Atualizações**, e **Sair do Vigil** em `crit`.
+- **Análise da frota:** uma tabela com os valores atuais de cada servidor (estado, CPU, memória, disco, sites) e a frase da frota. Períodos, gráficos, histórico e um relatório em PDF estão previstos.
+- **Bandeja e barra de menus:** o Windows mostra o ícone do app na área de notificação (um clique abre a gaveta; o tooltip é a frase da frota; um balão genérico num novo alerta crítico). O macOS mostra a marca do Vigil na barra de menus. Os dois menus: **Abrir a frota**, **Adicionar servidor (código)**, **Conta Vigil**, **Definições**, **Sair do Vigil**.
 
 ### Anel do servidor
 
@@ -179,16 +227,16 @@ A **forma** do símbolo diz o que ele é e a sua **cor** diz como ele está (`id
 - Qualquer anel com **85 % ou mais fica `warn` âmbar**. Uma máquina crítica ou sem contato mostra um tratamento `crit` ou vazado na sua foto e no seu rótulo; os anéis continuam mostrando os últimos valores conhecidos.
 - Trilho: `line` no app (as ilustrações da documentação o desenham em `line-strong` com 55 % de opacidade). Pontas arredondadas no arco do valor.
 - Tamanhos no app (`ServerRings`): uma caixa quadrada, 132 px por padrão; traço de 4.5 % da caixa; cada anel 1.7 traços para dentro do anterior; a foto da máquina, recortada em círculo, com 56 % da largura da caixa. As ilustrações usam raio 46 com traço de 4.6 px para os anéis pequenos e raio 70 com 6 px para a máquina que precisa de atenção.
-- A **foto da máquina** fica no centro. Embaixo do anel: nome (700), sistema (`text-2`), os três valores em mono, e o motivo de um aviso em `warn`.
+- A **foto da máquina** fica no centro, recortada sobre um fundo transparente com uma sombra de contato suave. Embaixo do anel: nome (700), sistema (`text-2`), os três valores em mono, e o motivo de um aviso em `warn`.
 
 ### Fotos das máquinas
 
-Cada máquina aparece com uma **foto do seu tipo**, o `server.hardware.kind` que o Keel informa: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, e `unknown` para qualquer outro. O Keel detecta o tipo e um administrador pode corrigi-lo no Keel; o Vigil não tem seletor próprio. As fotos ficam em `app/assets/servers/<kind>.jpg`, com 1200 px de largura, sem metadados, do Unsplash sob a Unsplash License (créditos em `app/assets/servers/CREDITS.md`). `vps`, `container` e `cloud` mostram um data center, já que a máquina real não pode ser vista.
+Cada máquina aparece com uma **foto do seu tipo**, o `server.hardware.kind` que o Keel informa: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, e `unknown` para qualquer outro. O Keel detecta o tipo e um administrador pode corrigi-lo no Keel; o Vigil não tem seletor próprio. As fotos são recortes em PNG transparente em `app/assets/servers/<kind>.png`, de 1024 px, gerados por `tools/server_photos.py` a partir de fotos do Unsplash (Unsplash License, créditos em `app/assets/servers/CREDITS.md`): o fundo é removido com rembg, os buracos são preenchidos e a imagem é cortada. `vps`, `cloud` e `unknown` são recortes arredondados e com bordas suavizadas de uma foto de data center, já que a máquina real não pode ser vista, e `container` usa a imagem de `vps`.
 
 - A foto é a mesma para todos os estados; o estado é dado pelo anel e pelo rótulo em volta dela.
-- Ela é recortada em círculo dentro dos anéis e na faixa do notch, ou num retângulo com raio 14 nos outros lugares, e decodificada no tamanho em que é mostrada.
+- Ela fica dentro dos anéis e na página do servidor, sobre qualquer fundo, e é decodificada no tamanho em que é mostrada. A faixa do desktop mostra símbolos, não fotos.
 - Ao lado dela, uma linha identifica a máquina: o tipo e o provedor, ou o fabricante e o modelo ("VPS · Hetzner", "Mac mini · Macmini9,1").
-- Se uma foto não puder ser carregada, uma forma na cor `line`, do mesmo tamanho, ocupa o lugar dela.
+- Se uma foto não puder ser carregada, uma forma vazia do mesmo tamanho ocupa o lugar dela.
 
 <img src="../assets/v1/ds-devices-br.svg" width="100%" alt="Biblioteca de imagens de máquinas: notebook, Mac mini, desktop, servidor rack, VPS e placa."/>
 
@@ -239,13 +287,18 @@ Três telas adicionadas com a conta opcional e o código do computador (`account
 - **Tela do código do computador:** eyebrow, título, as etapas para criar o código no Keel, um campo de texto para o código (`vigil://pair?...`) com um botão **Colar**, o nome do dispositivo e **Continuar**; depois o código de pareamento do Keel descrito acima enquanto se espera a aprovação do Keel; depois "Servidor adicionado." com uma nota de que este computador não pode autorizar outros dispositivos.
 - **Avisos** usam um painel de informação em `warn` (perder todos os dispositivos perde a lista criptografada); as ações destrutivas da conta (remover um dispositivo, apagar a conta, começar do zero) usam texto `crit` e um diálogo de confirmação.
 
+### Rede privada
+
+- **Lista de verificação antes do pareamento:** antes de ler o QR code do Keel ou colar o código dele, uma bottom sheet com o eyebrow "Antes de começar", o título "Mesma rede privada que o servidor", quatro linhas de verificação (o Keel só responde por uma rede privada; Tailscale recomendado, ligado com a mesma conta; NetBird, ZeroTier, outra VPN ou a mesma rede local também funcionam; o endereço no código do Keel é o endereço privado do servidor), o principal **Está ligado, continuar** e o secundário **Abrir o Tailscale**.
+- **Fora da rede:** na página do servidor, um painel de informação em `warn` com um ícone de cadeado de VPN e "Fora da rede privada. Ligue o Tailscale…", seguido de **Abrir o Tailscale** (abre o app Tailscale quando está instalado, senão a página de download dele). Na lista de servidores, a linha mostra a mesma mensagem numa linha, em `warn`.
+
 ### Confirmação
 
 Previsto: uma sheet embutida na gaveta ou uma bottom sheet no celular: o que vai acontecer ("Reiniciar nginx em prod-web-01?"), onde fica registrado ("Fica no log de auditoria do Keel"), e depois o pedido de biometria. Ações críticas acrescentam o código 2FA e, para reiniciar um servidor, digitar o nome dele. Hoje o app pede uma caixa de confirmação antes de desparear um servidor e antes das ações destrutivas da conta.
 
 ## Iconografia
 
-Ícones de 16 px com traço de 1.6 px e pontas arredondadas, centralizados, em `gold` ou na cor do texto atual: QR, celular, notebook, escudo, cadeado, chave, grade, check, servidor, documento, olho. Nenhum ícone preenchido, exceto a marca X Delta Core.
+Ícones de 16 px com traço de 1.6 px e pontas arredondadas, centralizados, em `gold` ou na cor do texto atual: QR, celular, notebook, escudo, cadeado, chave, grade, check, servidor, documento, olho. Nenhum ícone preenchido, exceto a marca do Vigil e a marca X Delta Core.
 
 ## Escrita
 
@@ -257,19 +310,19 @@ Previsto: uma sheet embutida na gaveta ou uma bottom sheet no celular: o que vai
 <a name="in-the-app-today"></a>
 ## No app hoje
 
-A versão 0.1.0 segue exatamente os tokens de cor (`app/lib/theme.dart` e `native/macos/NotchPanel.swift` guardam os valores das tabelas acima). Estas partes deste documento ainda não estão construídas:
+A versão 0.1.0 segue exatamente os tokens de cor (`app/lib/theme.dart` e `app/lib/desktop/notch_style.dart` guardam os valores das tabelas acima). Estas partes deste documento ainda não estão construídas:
 
 - o tema claro (o app é só escuro);
 - as fontes Manrope, Fraunces e JetBrains Mono (o app usa a fonte da plataforma e `monospace`);
-- a gaveta da frota, as abas e chaves, os chips de status, os blocos de indicadores e a sheet de confirmação;
-- na faixa do notch: a legenda ao passar o mouse, os símbolos de site, manutenção e túnel, e dados reais para o anel da frota;
-- a cápsula do Windows (o Windows tem um ícone na bandeja);
+- no celular: as abas, os chips de status, os blocos de indicadores e a sheet de confirmação;
+- na faixa do desktop: os símbolos de manutenção e túnel e a saúde por site; a abertura animada a partir da faixa e as sombras na legenda e na gaveta; o painel na barra de menus com mini anéis;
+- na gaveta: os períodos da análise, os gráficos e um relatório em PDF; as abas Discos, Serviços e Ações e o Terminal; mais configurações (limites, aparência, som, atalho);
 - o estado `maint`, que está definido mas ainda não aparece em lugar nenhum.
 
 Correções de acessibilidade já no app: texto dos botões desativados em `text-2` (6.59:1 em vez de cerca de 3.2:1), o botão destrutivo do diálogo de despareamento em `crit`, e uma forma para cada estado (ponto, triângulo, losango, ponto vazado) na faixa do notch e nas marcas de estado do app, para que nenhum estado seja indicado só pela cor.
 
 ## Origem das imagens
 
-Os quadros desta página e todas as imagens do README são gerados por `docs/assets/tools/build_docs_assets.py` a partir dos mesmos valores listados aqui (veja `docs/assets/tools/xdc_style.py`), em todos os idiomas da documentação. Quando um token muda, mude-o em `xdc_style.py`, em `app/lib/theme.dart` e em `native/macos/NotchPanel.swift` juntos.
+Os quadros desta página e todas as imagens do README são gerados por `docs/assets/tools/build_docs_assets.py` a partir dos mesmos valores listados aqui (veja `docs/assets/tools/xdc_style.py`), em todos os idiomas da documentação. Quando um token muda, mude-o em `xdc_style.py`, em `app/lib/theme.dart` e em `app/lib/desktop/notch_style.dart` juntos.
 
 <img src="../assets/v1/footer-br.svg" width="100%" alt="XDC Vigil, da X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

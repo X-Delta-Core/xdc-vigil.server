@@ -53,7 +53,7 @@ Every user already runs **XDC Keel** on the servers they want to watch. Computer
 ## 4. Principles
 
 1. **Security first.** Security is the architecture, not a feature. When a requirement conflicts with security, security wins and the requirement changes.
-2. **No new door on the server.** Vigil never asks the server to open a port for it.
+2. **No new door on the server.** Vigil never asks the server to open a port for it, and talks to it only over a private network (Tailscale recommended), never over the public internet.
 3. **Trust only from Keel, in front of a person.** A code shown inside Keel, password, 2FA, and an administrator who approves the device. The optional Vigil account never grants access to a server.
 4. **Keys stay on the device.** Each device has its own key pair, protected by the platform keystore. Keel stores public keys only.
 5. **Nothing changes without confirmation.** Every action is confirmed on the device, run by Keel and recorded in Keel's audit log.
@@ -63,13 +63,13 @@ Every user already runs **XDC Keel** on the servers they want to watch. Computer
 
 ### 5.1 Desktop: macOS and Windows
 
-The desktop answers the main question from the camera notch, in three levels of detail.
+The desktop answers the main question from the camera notch, in three levels of detail. **There is no ordinary app window**: the strip is the app, and everything opens from it.
 
 | Level | What the user sees |
 |---|---|
 | **1 · Closed notch** | A black strip extends the notch to both sides. Left: one symbol per watched thing (dot = server, small square = published site, hollow dot = no contact, very small dot = maintenance). Right: open tunnels with the time left, and the fleet's availability ring. Grey when all is well, amber for a warning, coral for critical |
 | **2 · Hover** | A legend comes down with each symbol, its name and its state in one line ("admin.example.com · certificate expires in 6 d"). Footer: "Click to open · right-click for Settings" |
-| **3 · Click: the fleet drawer** | Header with a one-line summary and a Full / Light switch; every machine as three concentric rings (disk, memory, CPU) around its photo, the one needing attention larger and in the middle; a dashed slot to pair another; in Full mode, an indicator strip, cards for the top alert, the active tunnel and the latest activity; a search and command bar (`Ctrl+Alt+V` / `⌃⌥V`); the ring legend |
+| **3 · Click: the fleet drawer** | A click, the tray or menu-bar icon, or `Ctrl+Alt+V` / `⌃⌥V` opens it. Header with a one-line summary, a Completo / Leve switch, **Análise** and **Definições**; every machine as three concentric rings (disk, memory, CPU) around its photo, the one needing attention larger and in the middle; a dashed slot to pair another; in Completo, an indicator strip (target: cards for the top alert, the active tunnel and the latest activity); a search bar; the ring legend. The server page, pairing, the account, settings and analysis open inside the drawer |
 
 Behaviour of states on the strip:
 
@@ -94,11 +94,12 @@ Behaviour of states on the strip:
 
 Confirmations appear in the drawer itself ("Restart nginx on prod-web-01? It goes into Keel's audit log."), then the result.
 
-**Main window** for longer tasks, opening on **Analysis** with a 24 h, 7 d or 30 d period: indicators (availability, CPU average and peak, traffic, blocked access, open alerts), a comparison table of every machine, CPU trends of the busiest machines, a disk forecast sorted by the one that fills first, access per day and the IPs with the most attempts, open alerts and tunnels in use, and a PDF report of the period. History is kept encrypted on the device; no X Delta Core server stores it.
+**Análise**, opened from the drawer (today: a table of every server's current values), with the target of a 24 h, 7 d or 30 d period: indicators (availability, CPU average and peak, traffic, blocked access, open alerts), a comparison table of every machine, CPU trends of the busiest machines, a disk forecast sorted by the one that fills first, access per day and the IPs with the most attempts, open alerts and tunnels in use, and a PDF report of the period. History is kept encrypted on the device; no X Delta Core server stores it.
 
 **Other desktop surfaces:**
-- **Menu bar panel (macOS):** the fleet in one sentence, a small ring per server, a "Needs you" list and shortcuts.
-- **Windows and Macs without a notch:** the same row of symbols in a black capsule centred at the top of the screen, with the same legend and drawer. On Windows, also a tray icon and flyout. Shortcut `Ctrl+Alt+V`.
+- **Tray and menu bar:** an icon in the Windows notification area and the macOS menu bar, with Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições and Sair. Planned on macOS: a menu-bar panel with the fleet in one sentence, a small ring per server, a "Needs you" list and shortcuts.
+- **Windows and Macs without a notch:** the same row of symbols in a black capsule centred at the top of the screen, always on top, with the same legend and drawer. Shortcut `Ctrl+Alt+V` (`⌃⌥V` on macOS).
+- **Start with the system:** opt-in in Definições, off by default.
 - **Settings:** servers, alerts and thresholds, appearance (accent, density, ring metrics, what the closed notch shows: all signals, alerts only, or nothing), open on hover, sound and global shortcut, always with "restore defaults".
 - **First run:** explains pairing by QR code, asks for the permissions needed (notifications; the camera only where a camera is used) and lets the user pick Full or Light.
 - **Demo mode** with fictitious data, for presentations and public screenshots without exposing real servers.
@@ -138,13 +139,15 @@ A light, signed and notarised agent (`.pkg` on macOS, `.msi` on Windows) for wor
 | P6 | Both screens show the same **6-digit code**. Pairing completes only after the administrator compares it and clicks **Approve** in Keel. Unapproved requests expire after **5 minutes** |
 | P7 | Keel stores the device's public key, name, platform and role, the account that paired it, the phone that delegated it (for a desktop), the panel address and when and from which IP it was last seen. Never a private key |
 | P8 | Every later request is **signed**, time-bound and single-use (section 10) |
+| P9 | **Private network only.** Vigil reaches Keel only over a private network shared by the server and the user's devices: Tailscale (recommended), NetBird, ZeroTier, the local network or another VPN. The address in Keel's code is the server's private address; Keel refuses to create a code until the network is ready and refuses Vigil requests from outside private ranges. The app shows a checklist before pairing and, when a device is off the network, says so and offers to open or install Tailscale |
 
 ### 6.2 What the user does
 
-1. In Keel: **Settings → Vigil → Pair**, password and 2FA, choose the role. A QR code appears.
-2. On the phone: **Fleet → Pair**, scan the code.
-3. The phone shows a 6-digit code. In Keel, the administrator checks it matches and approves.
-4. The server appears in the fleet on the phone.
+1. Once: in Keel, **Settings → Vigil → Rede privada da aplicação**, set up Tailscale (or another private network); install Tailscale on the phone and sign in with the same account.
+2. In Keel: **Settings → Vigil → Pair**, password and 2FA, choose the role. A QR code appears.
+3. On the phone: **Fleet → Pair**, confirm the private-network checklist, scan the code.
+4. The phone shows a 6-digit code. In Keel, the administrator checks it matches and approves.
+5. The server appears in the fleet on the phone.
 
 Target: from QR code to the first chart in **less than 60 seconds** (section 12).
 
@@ -221,7 +224,7 @@ The specification also describes a **read-only** role (state and alerts only). P
 ### Security (first)
 - Pairing exactly as in section 6. Any failed check stops the flow; there is no "continue anyway".
 - Every request after pairing carries `X-Vigil-Device`, `X-Vigil-Time`, `X-Vigil-Nonce` and an Ed25519 `X-Vigil-Signature` over method, path, time, nonce and body hash. No bearer tokens.
-- HTTPS, except a panel on a private network address (for example `192.168.1.20` or `server.local`), which may use plain HTTP with a visible warning; no redirects followed; responses capped in size.
+- Private network only (P9): Keel answers Vigil only from private address ranges. HTTPS where the network provides it (Tailscale Serve), otherwise plain HTTP on the private network with a visible warning; no redirects followed; responses capped in size.
 - Passwords and 2FA codes travel to Keel and are never stored by Vigil.
 - Stored on the device, encrypted at rest: paired servers (address, pinned Keel key, device id, role), preferences, a cache of recent metrics. Never stored: passwords, 2FA codes, file contents, environment variables, database credentials.
 - App lock with biometrics or PIN; automatic lock after a period in the background (default 2 minutes, configurable).
@@ -284,8 +287,8 @@ Adapted from the specification's delivery plan to the chosen stack (Flutter and 
 |---|---|---|
 | **0 · Core and protocol** | `vigil-core` (QR, pairing, keys, signed requests, Keel client), cross-check vectors, Keel's Vigil module | A device pairs with a Keel test server and reads its summary, and Keel's audit log shows it |
 | **1 · Android** | Phone app: pairing by QR code, Fleet, Alerts, Tunnels, Account, keystore, biometrics | Pair a server from the phone and open Keel from it |
-| **2 · macOS** | Notch strip, legend, drawer with rings, server page, menu bar panel, delegation from the phone | Open Keel of a remote server in 2 clicks, with no port opened on it |
-| **3 · Windows** | Capsule, tray and flyout, Windows Hello | Parity with macOS |
+| **2 · macOS** | Notch strip, legend, drawer with rings, server page, menu-bar item and panel, delegation from the phone | Open Keel of a remote server in 2 clicks, with no port opened on it |
+| **3 · Windows** | Capsule, legend, drawer, tray menu, Windows Hello | Parity with macOS |
 | **4 · Security review** | External security review and penetration test of the protocol and the apps | No critical or high finding open |
 | **5 · Protocol v2** | Relay for servers without a public address, encrypted push, quick actions beyond v1, read-only role, signed responses | Agreed and implemented in Vigil and Keel together |
 | **6 · iOS** | iOS app and widgets | Parity with Android |
@@ -295,7 +298,7 @@ Adapted from the specification's delivery plan to the chosen stack (Flutter and 
 
 | Topic | Risk or question | Current answer |
 |---|---|---|
-| Notch on macOS | Apple has no official API for the notch | A borderless `NSPanel` above the menu bar, placed with the screen's auxiliary top areas; a capsule on screens without a notch |
+| Notch on macOS | Apple has no official API for the notch | The app's own borderless window above the menu bar, placed with the screen's auxiliary top areas, letting clicks through outside the strip; a capsule on screens without a notch |
 | Ed25519 and hardware keystores | The Secure Enclave signs with P-256 only; Ed25519 in Android Keystore depends on the device | The Ed25519 seed is sealed by the platform keystore and used only inside the Rust core to sign (see [architecture](architecture.md#keys-and-keystores)) |
 | Desktop delegation without a shared network | The hand-off needs phone and desktop on the same local network | Contract 6.1 covers the local case; with the optional Vigil account the sealed hand-off travels through the account mailbox; a computer without a phone can pair with a code from Keel |
 | Response authenticity after pairing | v1 signs requests, not responses; responses rely on TLS | Proposed for v2: Keel signs responses with its identity key |

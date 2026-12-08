@@ -38,10 +38,21 @@
 - **Prototyp, noch ohne Code-Signatur.** Deshalb warnen Windows, macOS und Android bei der ersten Installation. Der SHA-256 jeder Datei steht in `vigil-update.json`, das mit jeder Version veröffentlicht und von X Delta Core signiert wird.
 - **Updates kommen in der App an, signiert.** Windows installiert sie selbst, Android übergibt sie dem Installer des Systems. Unter macOS öffnet Vigil die Seite der Version, weil die App in Apples Sandbox läuft. Die iPhone-App wird sich über den App Store aktualisieren. Details stehen in der [Architektur](architecture.md#updates).
 
+<a name="before-you-start"></a>
+### Bevor du anfängst: Tailscale
+
+Vigil spricht mit deinen Servern **nur über ein privates Netzwerk**, nie über das öffentliche Internet: Keel lehnt Anfragen von Vigil ab, die nicht aus einem solchen kommen, auch wenn sie korrekt signiert sind. Dein Smartphone und dein Computer müssen im selben privaten Netzwerk sein wie der Server. Empfohlen ist **Tailscale**:
+
+1. **Auf dem Server**, in Keel: Öffne **Einstellungen → Vigil**, dann **Rede privada da aplicação** (das private Netzwerk der App), wähle **Tailscale** und füge einen Auth-Key aus deinem Tailscale-Konto ein. Keel installiert Tailscale, tritt deinem Tailnet bei und schaltet darin HTTPS ein. Der Installer des Keel-Servers kann dasselbe tun, wenn er einen Key bekommt.
+2. **Auf dem Smartphone und dem Computer**: Installiere [Tailscale](https://tailscale.com/download) und melde dich mit **demselben Konto** an (demselben Tailnet).
+3. **Koppeln wie gewohnt.** Die Adresse im Code von Keel ist jetzt die private Adresse des Servers (zum Beispiel `https://server.your-tailnet.ts.net`).
+
+NetBird, ZeroTier, dasselbe lokale Netzwerk oder ein anderes VPN (WireGuard, Headscale) funktionieren auch; wähle es in derselben Einstellung von Keel. Bevor du einen Code scannst oder einfügst, zeigt Vigil eine kurze Checkliste. Ist ein Gerät nicht im Netzwerk, sagt die App „Fora da rede privada. Ligue o Tailscale…“ (nicht im privaten Netzwerk, schalte Tailscale ein) und bietet eine Schaltfläche an, um Tailscale zu öffnen oder herunterzuladen.
+
 <a name="what-it-is"></a>
 <img src="../assets/v1/sec-01-de.svg" width="100%" alt="01 — Was es ist"/>
 
-**Vigil ist die Begleit-App zu [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server).** Am Computer (macOS und Windows) sitzt sie in der Kamera-Notch oder in einer kleinen schwarzen Kapsel oben am Bildschirm, mit einem Symbol pro Server. Auf dem Smartphone (zuerst Android, später iOS) ist sie eine App mit Flotte, Warnungen, Tunneln und Schnellaktionen. Beide beantworten eine Frage, viele Male am Tag: *Ist alles in Ordnung, was ich in Produktion habe?*
+**Vigil ist die Begleit-App zu [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server).** Am Computer (macOS und Windows) hat sie kein gewöhnliches Fenster: Sie sitzt in der Kamera-Notch oder in einer kleinen schwarzen Kapsel oben am Bildschirm, mit einem Symbol pro Server; fahre mit der Maus darüber für eine Legende, klicke oder drücke Ctrl+Alt+V für die Flotten-Schublade. Auf dem Smartphone (zuerst Android, später iOS) ist sie eine App mit Flotte, Warnungen, Tunneln und Schnellaktionen. Beide beantworten eine Frage, viele Male am Tag: *Ist alles in Ordnung, was ich in Produktion habe?*
 
 Sie ist für Menschen gedacht, die einen oder mehrere Server mit XDC Keel betreiben, etwa Entwickler, Agenturen und IT-Teams, und die heute einen Browser öffnen, das Panel aufrufen und sich anmelden müssen, nur um zu sehen, ob ein Server in Ordnung ist.
 
@@ -58,7 +69,7 @@ Sie ist für Menschen gedacht, die einen oder mehrere Server mit XDC Keel betrei
 
 <img src="../assets/v1/screen-server-de.svg" width="100%" alt="Die Serverseite: Ringe und Maschinenbild, Zustand, System und Laufzeit; die Aktionen Keel öffnen, Tunnel und Terminal; die Tabs Leistung, Platten, Zugriff, Dienste und Aktionen; eine Bestätigung, die sagt, dass die Aktion ins Audit-Log von Keel kommt."/>
 
-<img src="../assets/v1/screen-fleet-de.svg" width="100%" alt="Flottenanalyse im Hauptfenster: Kennzahlen, eine Vergleichstabelle aller Maschinen mit Balken für CPU, Speicher und Festplatte, eine Festplatten-Prognose und ein CPU-Verlauf, über 24 Stunden, 7 oder 30 Tage."/>
+<img src="../assets/v1/screen-fleet-de.svg" width="100%" alt="Flottenanalyse, aus der Schublade geöffnet: Kennzahlen, eine Vergleichstabelle aller Maschinen mit Balken für CPU, Speicher und Festplatte, eine Festplatten-Prognose und ein CPU-Verlauf, über 24 Stunden, 7 oder 30 Tage (die Zeiträume sind geplant)."/>
 
 <img src="../assets/v1/screen-mobile-de.svg" width="100%" alt="Die Smartphone-App: der Tab Flotte mit der Maschine, die Aufmerksamkeit braucht, in großen Ringen, und der Kopplungsbildschirm mit dem sechsstelligen Code, der mit dem in Keel verglichen wird."/>
 
@@ -71,7 +82,7 @@ Das Design (Farben, Schrift, die Notch-Glyphen, die Ringe und die Maschinenfotos
 
 <img src="../assets/v1/flow-pairing-de.svg" width="100%" alt="Kopplungsablauf: Angebot in Keel, Scannen und Anfrage auf dem Smartphone, Prüfung der Signatur von Keel, Freigabe durch einen Menschen in Keel, Delegation an den Computer oder ein dort eingefügter Code."/>
 
-1. **Angebot, in Keel.** Unter **Einstellungen → Vigil** gibt ein Administrator erneut sein Passwort und seinen 2FA-Code ein (Keel verlangt dafür, dass 2FA aktiv ist) und wählt die Rolle des Geräts (Operator oder Administrator). Keel zeigt einen QR-Code, der **120 Sekunden** gilt und **einmal** verwendet werden kann.
+1. **Angebot, in Keel.** Sobald das private Netzwerk eingerichtet ist (siehe [Bevor du anfängst](#before-you-start)), gibt unter **Einstellungen → Vigil** ein Administrator erneut sein Passwort und seinen 2FA-Code ein (Keel verlangt dafür, dass 2FA aktiv ist) und wählt die Rolle des Geräts (Operator oder Administrator). Keel zeigt einen QR-Code, der **120 Sekunden** gilt und **einmal** verwendet werden kann.
 2. **Scannen und anfragen, auf dem Smartphone.** Der QR-Code enthält die Adresse des Panels, das Einmal-Token und **den öffentlichen Identitätsschlüssel von Keel**. Das Smartphone pinnt diesen Schlüssel vor jedem Netzwerkverkehr, sodass sich ein Proxy dazwischen nicht als Keel ausgeben kann. Es sendet seinen eigenen öffentlichen Ed25519-Schlüssel, der auf dem Smartphone erzeugt wird; der private Schlüssel verlässt das Gerät nie.
 3. **Prüfen.** Keel antwortet mit einem 6-stelligen Code und einer Signatur über den gesamten Austausch. Das Smartphone prüft die Signatur gegen den Schlüssel aus dem QR-Code und bricht ab, wenn sie nicht passt.
 4. **Freigabe durch einen Menschen, in Keel.** Der Administrator vergleicht den Code auf dem Smartphone mit dem in Keel und klickt auf **Genehmigen**. Eine Anfrage, die niemand genehmigt, verfällt nach 5 Minuten.
@@ -99,7 +110,7 @@ Das vollständige Design (Schlüssel, Verschlüsselung, der Vergleich der 6 Ziff
 
 Sicherheit ist keine Funktion von Vigil; sie ist die Art, wie Vigil gebaut ist.
 
-**Keine neue Tür auf dem Server.** Vigil spricht mit dem Keel-Panel, das du schon betreibst. Es verlangt vom Server nicht, irgendetwas dafür zu öffnen.
+**Keine neue Tür auf dem Server und keine im Internet.** Vigil spricht mit dem Keel-Panel, das du schon betreibst, nur über dein privates Netzwerk (Tailscale empfohlen). Es verlangt vom Server nicht, irgendetwas zum Internet hin zu öffnen, und Keel lehnt Anfragen von Vigil aus dem öffentlichen Internet ab.
 
 **Vertrauen beginnt in Keel, vor einem Menschen.** Um einen Server hinzuzufügen, braucht es einen Code, den Keel anzeigt (als QR-Code oder auf einem Computer eingefügt), das Passwort des Kontos, den 2FA-Code und einen Administrator, der das Gerät nach dem Vergleich eines Codes genehmigt. Das Vigil-Konto ersetzt das nie.
 
@@ -112,7 +123,7 @@ Sicherheit ist keine Funktion von Vigil; sie ist die Art, wie Vigil gebaut ist.
 | Ebene | Was sie schützt |
 |---|---|
 | Kopplung | Code nur aus Keel (QR-Code für ein Smartphone, 120 s; eingefügter Code für einen Computer, 5 min), einmalig; Schlüssel von Keel aus dem Code gepinnt; Passwort und 2FA; 6-stelliger Code, von einem Menschen in Keel verglichen und genehmigt |
-| Verbindung | HTTPS; ein Panel in einem privaten Netzwerk (zum Beispiel `192.168.1.20`) darf einfaches HTTP nutzen, mit einer Warnung in der App, und die Anfragen bleiben signiert |
+| Verbindung | Nur privates Netzwerk (Tailscale empfohlen; NetBird, ZeroTier, das lokale Netzwerk oder ein anderes VPN): Keel antwortet Vigil nur aus privaten Adressbereichen. HTTPS im Tailnet mit Tailscale Serve; sonst einfaches HTTP im privaten Netzwerk, mit einer Warnung in der App, und die Anfragen bleiben signiert |
 | Anfragen | Ed25519-Signatur über Methode, Pfad, Zeit, Nonce und Hash des Bodys; Keel lehnt eine Uhr ab, die mehr als 60 s abweicht, eine Nonce, die in den letzten 10 Minuten gesehen wurde, ein widerrufenes Gerät oder eine falsche Signatur |
 | Rollen | In Keel gewählt, wenn der QR-Code erstellt wird: **Operator** (Zustand, Warnungen, Dashboard öffnen) oder **Administrator** (zusätzlich Tunnel und Delegation an einen Computer) |
 | Gerät | Privater Schlüssel durch den Schlüsselspeicher der Plattform versiegelt; Bildschirme unter Android vor Screenshots verborgen; Passwörter und 2FA-Codes werden nie gespeichert. Eine App-Sperre per Biometrie oder PIN ist geplant |
@@ -128,14 +139,14 @@ Das Bedrohungsmodell und das Format der signierten Anfragen stehen in der [Archi
 
 | Plattform | Geplante Form | Status |
 |---|---|---|
-| **macOS** | Notch-Leiste, Hover-Legende und Flotten-Schublade; eine Kapsel auf Bildschirmen ohne Notch; Panel in der Menüleiste; Hauptfenster | In Entwicklung: Disk-Image, Kopplung mit einem Code aus Keel, Server vom Smartphone oder aus dem Konto; Notch-Leiste geschrieben, noch nicht in die App eingebunden |
-| **Windows** | Schwarze Kapsel oben am Bildschirm, Symbol im Infobereich und Flyout; Hauptfenster | In Entwicklung: Installer, Kopplung mit einem Code aus Keel, Server vom Smartphone oder aus dem Konto, signierte Updates; Symbol im Infobereich geschrieben, noch nicht in die App eingebunden |
+| **macOS** | Notch-Leiste mit Hover-Legende und Flotten-Schublade (eine Kapsel auf Bildschirmen ohne Notch); Eintrag in der Menüleiste; kein Dock-Symbol und kein App-Fenster | In Entwicklung: geschrieben (Leiste, Schublade, Eintrag in der Menüleiste, ⌃⌥V, Start bei der Anmeldung), noch nicht auf einem Mac kompiliert und getestet; Disk-Image |
+| **Windows** | Schwarze Kapsel oben in der Mitte des Bildschirms mit Hover-Legende und Flotten-Schublade; Symbol und Menü im Infobereich; kein Fenster in der Taskleiste | In Entwicklung: Kapsel, Schublade, Infobereich, Ctrl+Alt+V, optionaler Start mit Windows, Installer, Kopplung mit einem Code aus Keel, Server vom Smartphone oder aus dem Konto, signierte Updates |
 | **Android** | App mit den Tabs Flotte, Warnungen, Tunnel und Konto; scannt den QR-Code von Keel | In Entwicklung: Kopplung per QR-Code, Serverliste und Serverseite, Tunnel, Delegation an den Computer, Vigil-Konto, signierte Updates |
 | **iOS** | Wie Android; iOS 15.5 oder neuer | Später |
 | **Vigil-Agent** (Mac oder PC ohne Keel) | Nur Metriken, eine kurze Liste sicherer Aktionen | Geplant |
 | **Relay und Push-Benachrichtigungen** | Für Server ohne öffentliche Adresse; verschlüsselter Push | Geplant für Kopplungsprotokoll v2 |
 
-Vigil braucht einen Server mit **[XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server) und dessen Vigil-Modul** (**Einstellungen → Vigil**).
+Vigil braucht einen Server mit **[XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server) und dessen Vigil-Modul** (**Einstellungen → Vigil**) sowie ein privates Netzwerk, das sich der Server und deine Geräte teilen ([Bevor du anfängst](#before-you-start)).
 
 <a name="documents"></a>
 <img src="../assets/v1/sec-07-de.svg" width="100%" alt="07 — Dokumente, wo du mehr liest"/>

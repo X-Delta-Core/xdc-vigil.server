@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../theme.dart';
 import '../update/update_banner.dart';
 import '../widgets/device_image.dart';
+import '../widgets/private_network.dart';
 import '../widgets/rings.dart';
 import 'account_screen.dart';
 import 'delegate_screen.dart';
@@ -24,7 +25,7 @@ class HomeScreen extends StatelessWidget {
     final state = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Frota'),
+        title: const Row(mainAxisSize: MainAxisSize.min, children: [VigilMark(size: 26), SizedBox(width: 10), Text('Frota')]),
         actions: [
           if (state.servers.isNotEmpty)
             IconButton(tooltip: 'Atualizar', onPressed: state.refresh, icon: const Icon(Icons.refresh)),
@@ -59,6 +60,8 @@ class HomeScreen extends StatelessWidget {
 /// Starts the right add flow: phones scan Keel's QR code, desktops show their own QR code for a phone.
 Future<void> startAddServer(BuildContext context) async {
   final nav = Navigator.of(context);
+  // Keel only answers over a private network: check that first, before any QR code or code is used.
+  if (!await confirmPrivateNetwork(context)) return;
   if (!isPhone) {
     await nav.push(MaterialPageRoute<void>(builder: (_) => const DesktopAddScreen()));
     return;
@@ -66,7 +69,7 @@ Future<void> startAddServer(BuildContext context) async {
   final uri = await nav.push<String>(MaterialPageRoute(
     builder: (_) => const ScannerScreen(
       prefix: 'vigil://pair?',
-      step: 'PASSO 1 DE 4',
+      step: 'Passo 1 de 3',
       title: 'Leia o QR code do Keel',
       hint: 'No servidor, abra o Keel em Definições › Vigil › Emparelhar dispositivo.',
     ),
@@ -78,10 +81,22 @@ class _Welcome extends StatelessWidget {
   const _Welcome();
 
   @override
+  // Fills the screen with the buttons at the bottom, and scrolls instead of overflowing in short windows.
   Widget build(BuildContext context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 12, 22, 34),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 34),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: (box.maxHeight - 46).clamp(0, double.infinity)),
+              child: IntrinsicHeight(child: _content(context)),
+            ),
+          ),
+        ),
+      );
+
+  Widget _content(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Align(alignment: Alignment.centerLeft, child: VigilMark(size: 56)),
+            const SizedBox(height: 14),
             const Eyebrow('XDC Vigil'),
             const SizedBox(height: 8),
             const Headline('Os seus servidores, sempre à vista.'),
@@ -99,13 +114,17 @@ class _Welcome extends StatelessWidget {
             if (!isPhone) ...[
               const SizedBox(height: 10),
               OutlinedButton(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DesktopCodeScreen())),
+                onPressed: () async {
+                  final nav = Navigator.of(context);
+                  // The same private-network check as before scanning a QR code.
+                  if (await confirmPrivateNetwork(context)) {
+                    await nav.push(MaterialPageRoute<void>(builder: (_) => const DesktopCodeScreen()));
+                  }
+                },
                 child: const Text('Adicionar com código'),
               ),
             ],
-          ]),
-        ),
-      );
+          ]);
 }
 
 class _ServerList extends StatelessWidget {
@@ -126,7 +145,9 @@ class _ServerList extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(6, 0, 6, 16),
             child: Text(state.fleetSentence(), style: const TextStyle(fontSize: 15, color: VigilColors.muted)),
           ),
-          for (final s in sorted) ...[ServerCard(server: s), const SizedBox(height: 12)],
+          // Canvas "Frota em anéis": the machine that needs attention large, the others in a grid of rings.
+          _FleetRings(sorted: sorted),
+          const SizedBox(height: 16),
           _AddTile(onTap: () => startAddServer(context)),
           if (state.account != null && state.account!.otherServers.isNotEmpty) ...[
             const Padding(padding: EdgeInsets.fromLTRB(6, 24, 6, 6), child: Eyebrow('Noutros dispositivos')),
@@ -143,6 +164,124 @@ class _ServerList extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Phone fleet (canvas Mobile-Servers): hero ring for the machine needing attention, the rest in a 3-column
+/// grid of rings, then the fleet numbers.
+class _FleetRings extends StatelessWidget {
+  const _FleetRings({required this.sorted});
+  final List<PairedServer> sorted;
+
+  void _open(BuildContext context, PairedServer s) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ServerScreen(server: s)));
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    if (sorted.isEmpty) return const SizedBox.shrink();
+    final hero = sorted.first;
+    final rest = sorted.skip(1).toList();
+    final sum = state.summaries[hero.id];
+    final h = state.healthOf(hero);
+    final attention = h == Health.warn || h == Health.critical;
+    Widget metric(Color c, String label, double v) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 6, height: 6, decoration: BoxDecoration(color: v >= 85 ? VigilColors.warn : c, shape: BoxShape.circle)),
+          const SizedBox(width: 5),
+          Text('$label ${v.round()}', style: const TextStyle(fontFamily: monoFamily, fontSize: 12, color: Color(0xFFC6CCC8))),
+        ]);
+    final sums = state.summaries.values;
+    final published = sums.fold<int>(0, (n, s) => n + s.sitesPublished);
+    final total = sums.fold<int>(0, (n, s) => n + s.sitesTotal);
+    final contact = state.servers.where((s) => state.healthOf(s) != Health.unknown).length;
+    final alerts = sums.fold<int>(0, (n, s) => n + s.alerts);
+    Widget stat(String v, String label, [Color? c]) => Expanded(
+          child: Column(children: [
+            Text(v, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c ?? VigilColors.text)),
+            const SizedBox(height: 2),
+            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: VigilColors.muted)),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GestureDetector(
+        onTap: () => _open(context, hero),
+        child: Column(children: [
+          ServerRings(kind: hero.kind, cpu: sum?.cpu, memory: sum?.memory.percent, disk: sum?.diskPercent, size: 196),
+          const SizedBox(height: 10),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            StatusDot(h),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(hero.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: attention ? healthColor(h) : VigilColors.text)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          if (state.offPrivateNetwork(hero))
+            const Text('Fora da rede privada: ligue o Tailscale ou a VPN', style: TextStyle(fontSize: 12, color: VigilColors.warn))
+          else if (sum != null)
+            Wrap(spacing: 12, alignment: WrapAlignment.center, children: [
+              metric(VigilColors.ok, 'Disco', sum.diskPercent),
+              metric(VigilColors.text, 'RAM', sum.memory.percent),
+              metric(VigilColors.gold, 'CPU', sum.cpu),
+            ])
+          else
+            Text(state.errors.containsKey(hero.id) ? 'Sem contacto' : 'A ligar…', style: const TextStyle(fontSize: 12, color: VigilColors.muted)),
+        ]),
+      ),
+      if (rest.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 0.82,
+          children: [
+            for (final s in rest)
+              InkWell(
+                onTap: () => _open(context, s),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(6, 14, 6, 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0B0E10),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFF1A2024)),
+                  ),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    ServerRings(
+                      kind: s.kind,
+                      cpu: state.summaries[s.id]?.cpu,
+                      memory: state.summaries[s.id]?.memory.percent,
+                      disk: state.summaries[s.id]?.diskPercent,
+                      size: 74,
+                    ),
+                    const SizedBox(height: 8),
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      StatusDot(state.healthOf(s), size: 6),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                    ]),
+                  ]),
+                ),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 16),
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+        decoration: const BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: Color(0xFF14191C)))),
+        child: Row(children: [
+          stat('$published/$total', 'sites publicados'),
+          stat('$alerts', 'alertas ativos', alerts > 0 ? VigilColors.warn : null),
+          stat('$contact/${state.servers.length}', 'em contacto', contact < state.servers.length ? VigilColors.warn : VigilColors.ok),
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -176,7 +315,14 @@ class ServerCard extends StatelessWidget {
                 Text(hardwareLine(server.hardware), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: VigilColors.muted)),
                 Text(Uri.parse(server.url).host, style: const TextStyle(fontFamily: monoFamily, fontSize: 11.5, color: VigilColors.muted)),
                 const SizedBox(height: 8),
-                if (summary != null)
+                if (state.offPrivateNetwork(server))
+                  // Shape (icon) as well as colour, as for every state.
+                  const Row(children: [
+                    Icon(Icons.vpn_lock_outlined, size: 14, color: VigilColors.warn),
+                    SizedBox(width: 6),
+                    Flexible(child: Text('Fora da rede privada: ligue o Tailscale ou a VPN', style: TextStyle(fontSize: 12, color: VigilColors.warn))),
+                  ])
+                else if (summary != null)
                   Text(
                     'CPU ${summary.cpu.round()} %  ·  MEM ${summary.memory.percent.round()} %  ·  DISCO ${summary.diskPercent.round()} %',
                     style: const TextStyle(fontFamily: monoFamily, fontSize: 11.5),

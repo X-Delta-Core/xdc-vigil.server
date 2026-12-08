@@ -523,6 +523,8 @@ mod tests {
         ] {
             assert!(check(serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","assets":[bad.clone()]})).is_err(), "{bad}");
         }
+        // Informational fields written by scripts/release.py (`channel`, `tag`) are accepted and ignored.
+        assert!(check(serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","channel":"prototype","tag":"v0.2.0-proto.7","assets":[asset("vigil-windows-x64.zip","windows-x64",&good)]})).is_ok());
         // Installer entries: only Setup .exe (Windows) and .dmg (macOS); unknown kinds are refused.
         let inst = |name: &str, platform: &str, kind: &str| serde_json::json!({"platform": platform, "kind": kind, "name": name, "size": 5, "sha256": good});
         assert!(check(serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","assets":[inst("Vigil-Setup-x64.exe","windows-x64","installer"), asset("vigil-windows-x64.zip","windows-x64",&good)]})).is_ok());

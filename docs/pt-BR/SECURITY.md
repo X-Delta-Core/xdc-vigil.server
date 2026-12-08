@@ -39,6 +39,11 @@ Dentro do escopo: os apps deste repositório, o núcleo Rust compartilhado, o pr
 
 Problemas no próprio XDC Keel podem ser enviados para o mesmo endereço.
 
+<a name="private-network"></a>
+## Rede privada
+
+O Vigil só conversa com o Keel por uma rede privada compartilhada pelo servidor e pelos dispositivos do usuário (Tailscale recomendado; NetBird, ZeroTier, a rede local ou outra VPN). O Keel recusa todo pedido do Vigil vindo de fora das faixas de endereços privados, mesmo um assinado corretamente, então a API dos dispositivos não pode ser alcançada pela internet pública. Um relato que alcance uma rota do Vigil no Keel a partir da internet pública, ou que faça o app enviar uma chave de dispositivo ou um pedido assinado para um endereço público que ele não recebeu do código do Keel, está dentro do escopo.
+
 <a name="vigil-account"></a>
 ## Conta Vigil
 

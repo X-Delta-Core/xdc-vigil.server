@@ -11,6 +11,10 @@
       <dist>/vigil-update.json.sig. The private seed comes from the VIGIL_RELEASE_KEY environment variable
       or from --key-file.
 
+  python scripts/release.py sign <dist folder> --version X.Y.Z --tag vX.Y.Z-proto.N --channel prototype --unsigned
+      Prototype release without the release key: writes the manifest only (no .sig). The app's updater
+      refuses it, so prototype users update by downloading the installer again.
+
   python scripts/release.py verify <dist folder> --public-key KEY
       Checks the signature and every listed file, like the app does.
 
@@ -110,8 +114,18 @@ def keygen(path: str) -> None:
     print(f'Public key: {public_b64(key)}')
 
 
-def sign(dist: str, version: str, ios_url: str | None, key_file: str | None) -> None:
+TAG = re.compile(r'^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-proto\.[1-9][0-9]{0,9})?$')
+
+
+def sign(dist: str, version: str, ios_url: str | None, key_file: str | None,
+         tag: str | None = None, channel: str = 'stable', unsigned: bool = False) -> None:
+    """Writes the manifest; signs it unless `unsigned` (prototype releases built without the release key:
+    no .sig is published, so the in-app updater refuses them and updates stay manual)."""
     folder = Path(dist)
+    if channel not in ('stable', 'prototype'):
+        raise SystemExit('--channel must be stable or prototype')
+    if tag is not None and (not TAG.match(tag) or not tag.startswith(f'v{version}')):
+        raise SystemExit(f'Bad tag {tag!r} for version {version}')
     if not VERSION.match(version):
         raise SystemExit(f'Bad version {version!r}: expected MAJOR.MINOR.PATCH')
     if version != app_version():
@@ -125,12 +139,19 @@ def sign(dist: str, version: str, ios_url: str | None, key_file: str | None) -> 
             assets.append({'platform': platform, 'kind': kind, 'name': name, 'size': p.stat().st_size, 'sha256': sha256(p)})
     if not assets:
         raise SystemExit(f'No release assets found in {folder} (expected any of {", ".join(ASSETS)})')
-    manifest = {'v': 1, 'app': 'xdc-vigil', 'version': version, 'assets': assets, 'links': {'ios': ios_url}}
+    manifest = {'v': 1, 'app': 'xdc-vigil', 'version': version, 'channel': channel, 'assets': assets, 'links': {'ios': ios_url}}
+    if tag:
+        manifest['tag'] = tag
     data = (json.dumps(manifest, indent=2, sort_keys=True) + '\n').encode()
-    key = private_key(key_file)
-    (folder / MANIFEST).write_bytes(data)
-    (folder / SIGNATURE).write_text(b64(key.sign(DOMAIN + data)) + '\n')
-    print(f'Signed {len(assets)} asset(s) for {version} with key {public_b64(key)}')
+    if unsigned:
+        (folder / MANIFEST).write_bytes(data)
+        (folder / SIGNATURE).unlink(missing_ok=True)
+        print(f'Unsigned manifest: {len(assets)} asset(s) for {version} ({tag or "no tag"}, {channel})')
+    else:
+        key = private_key(key_file)
+        (folder / MANIFEST).write_bytes(data)
+        (folder / SIGNATURE).write_text(b64(key.sign(DOMAIN + data)) + '\n')
+        print(f'Signed {len(assets)} asset(s) for {version} ({tag or "no tag"}, {channel}) with key {public_b64(key)}')
     for a in assets:
         print(f"  {a['platform']:16} {a['kind']:9} {a['name']:28} {a['size']:>12} {a['sha256']}")
 
@@ -158,6 +179,9 @@ def main() -> None:
     s.add_argument('--version', required=True)
     s.add_argument('--ios-url')
     s.add_argument('--key-file')
+    s.add_argument('--tag', help='release tag, e.g. v0.1.0 or v0.1.0-proto.42')
+    s.add_argument('--channel', default='stable', help='stable or prototype')
+    s.add_argument('--unsigned', action='store_true', help='write the manifest without a signature (prototype without release key)')
     v = sub.add_parser('verify')
     v.add_argument('dist')
     v.add_argument('--public-key', required=True)
@@ -165,7 +189,7 @@ def main() -> None:
     if a.cmd == 'keygen':
         keygen(a.path)
     elif a.cmd == 'sign':
-        sign(a.dist, a.version, a.ios_url, a.key_file)
+        sign(a.dist, a.version, a.ios_url, a.key_file, a.tag, a.channel, a.unsigned)
     else:
         verify(a.dist, a.public_key)
 

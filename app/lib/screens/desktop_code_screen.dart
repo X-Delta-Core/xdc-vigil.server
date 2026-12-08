@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../core/models.dart';
 import '../theme.dart';
-import 'account_screen.dart' show SasCode, defaultDeviceName;
+import '../widgets/pair_chrome.dart';
+import '../widgets/rings.dart';
+import 'account_screen.dart' show defaultDeviceName;
 
 /// "Adicionar com código": pairs this computer with a server without a phone (contract section 1.1).
 ///
@@ -30,6 +32,7 @@ class _DesktopCodeScreenState extends State<DesktopCodeScreen> {
   String? _error;
   String? _host;
   ClaimInfo? _claim;
+  PairedServer? _server;
   Timer? _poll;
   DateTime? _until;
 
@@ -104,7 +107,12 @@ class _DesktopCodeScreenState extends State<DesktopCodeScreen> {
         case PairPhase.approved:
           _poll?.cancel();
           await state.addServers([r.server!]);
-          if (mounted) setState(() => _step = _Step.done);
+          if (mounted) {
+            setState(() {
+              _server = r.server;
+              _step = _Step.done;
+            });
+          }
         case PairPhase.rejected || PairPhase.expired:
           _poll?.cancel();
           if (mounted) {
@@ -119,47 +127,65 @@ class _DesktopCodeScreenState extends State<DesktopCodeScreen> {
     }
   }
 
+  // Canvas pairing chrome (Mobile-Pair): paste the code (step 0), confirm the 6-digit code in Keel (1), done (2).
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 34), children: switch (_step) {
-                _Step.paste || _Step.claiming => _pasteView(),
-                _Step.waiting => _waitingView(),
-                _Step.done => _doneView(),
-                _Step.failed => _failedView(),
-              }),
-            ),
+  Widget build(BuildContext context) => switch (_step) {
+        _Step.paste || _Step.claiming => PairStepScaffold(
+            step: 0,
+            steps: 3,
+            scroll: true,
+            content: _pasteView(),
+            bottom: [
+              FilledButton(onPressed: _step == _Step.claiming ? null : _start, child: Text(_step == _Step.claiming ? 'A verificar…' : 'Continuar')),
+            ],
           ),
-        ),
-      );
+        _Step.waiting => PairStepScaffold(step: 1, steps: 3, content: _waitingView(), bottom: const [
+            OutlinedButton(
+              onPressed: null,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.muted)),
+                SizedBox(width: 12),
+                Text('A aguardar confirmação…'),
+              ]),
+            ),
+          ]),
+        _Step.done => PairStepScaffold(
+            step: 2,
+            steps: 3,
+            content: _doneView(),
+            bottom: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Ver servidores'))],
+          ),
+        _Step.failed => PairStepScaffold(step: 0, steps: 3, content: _failedView(), bottom: [
+            FilledButton(
+              onPressed: () => setState(() {
+                _step = _Step.paste;
+                _error = null;
+                _claim = null;
+              }),
+              child: const Text('Tentar com outro código'),
+            ),
+          ]),
+      };
 
   List<Widget> _pasteView() => [
-        const Eyebrow('Adicionar com código'),
-        const SizedBox(height: 8),
-        const Headline('Emparelhar este computador sem telemóvel'),
-        const SizedBox(height: 10),
-        const Muted('No Keel, em Definições › Vigil › Emparelhar dispositivo, escolha «Computador», confirme a palavra-passe e o código de dois passos, e copie o código. É válido durante 5 minutos.'),
-        const SizedBox(height: 18),
+        const PairHeading(
+          eyebrow: 'Adicionar com código',
+          title: 'Emparelhar este computador sem telemóvel',
+          body: 'No Keel, em Definições › Vigil › Emparelhar dispositivo, escolha «Computador», confirme a palavra-passe e o código de dois passos, e copie o código. É válido durante 5 minutos.',
+        ),
+        const SizedBox(height: 22),
         TextField(
           controller: _code,
           minLines: 2,
           maxLines: 4,
           style: const TextStyle(fontFamily: monoFamily, fontSize: 12.5),
-          decoration: InputDecoration(
-            labelText: 'Código do Keel (vigil://pair?...)',
-            border: const OutlineInputBorder(),
+          decoration: pairInput('Código do Keel (vigil://pair?...)').copyWith(
             suffixIcon: IconButton(tooltip: 'Colar', icon: const Icon(Icons.content_paste), onPressed: _paste),
           ),
         ),
         const SizedBox(height: 12),
-        TextField(controller: _name, maxLength: 60, decoration: const InputDecoration(labelText: 'Nome deste computador', border: OutlineInputBorder())),
-        if (_error != null) ...[const SizedBox(height: 8), InfoPanel(icon: Icons.error_outline, color: VigilColors.critical, text: _error!)],
-        const SizedBox(height: 16),
-        FilledButton(onPressed: _step == _Step.claiming ? null : _start, child: Text(_step == _Step.claiming ? 'A verificar…' : 'Continuar')),
+        TextField(controller: _name, maxLength: 60, decoration: pairInput('Nome deste computador')),
+        if (_error != null) ...[const SizedBox(height: 12), InfoPanel(icon: Icons.error_outline, color: VigilColors.critical, text: _error!)],
         const SizedBox(height: 16),
         const InfoPanel(
           icon: Icons.shield_outlined,
@@ -168,41 +194,45 @@ class _DesktopCodeScreenState extends State<DesktopCodeScreen> {
       ];
 
   List<Widget> _waitingView() => [
-        const Eyebrow('Confirmar no Keel'),
-        const SizedBox(height: 8),
-        const Headline('Aprove este computador no Keel'),
-        const SizedBox(height: 10),
-        Muted('No Keel${_host == null ? '' : ' ($_host)'}, confirme que aparece exatamente este código e carregue em Aprovar.'),
-        const SizedBox(height: 26),
-        Center(child: SasCode(_claim!.sas)),
-        const SizedBox(height: 26),
-        const Center(child: CircularProgressIndicator(color: VigilColors.gold)),
+        PairHeading(
+          eyebrow: 'Confirmar no Keel',
+          title: 'Código de verificação',
+          body: 'No Keel${_host == null ? '' : ' ($_host)'}, confirme que aparece exatamente este código e carregue em Aprovar.',
+        ),
+        const Spacer(),
+        CodeBoxes(_claim!.sas),
+        const SizedBox(height: 14),
+        const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.check_rounded, size: 16, color: VigilColors.ok),
+          SizedBox(width: 6),
+          Text('Chave do servidor verificada', style: TextStyle(fontSize: 12.5, color: VigilColors.ok)),
+        ]),
+        const Spacer(),
       ];
 
   List<Widget> _doneView() => [
-        const SizedBox(height: 40),
-        const Icon(Icons.check_circle_outline, size: 72, color: VigilColors.ok),
-        const SizedBox(height: 18),
-        const Text('Servidor adicionado.', textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const Spacer(),
+        Center(
+          child: SizedBox.square(
+            dimension: 170,
+            child: Stack(children: [
+              Center(child: ServerRings(kind: _server?.kind ?? HardwareKind.unknown, size: 160)),
+              const Positioned(right: 0, bottom: 4, child: PairSuccessMark(size: 46)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 22),
+        PairedTitle(_server?.name ?? 'Servidor', word: 'adicionado.'),
         const SizedBox(height: 10),
         const Muted('Este computador tem o seu próprio acesso. Não pode autorizar outros dispositivos: isso continua a ser feito a partir de um telemóvel.'),
-        const SizedBox(height: 22),
-        FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Ver servidores')),
+        const Spacer(),
       ];
 
   List<Widget> _failedView() => [
-        const SizedBox(height: 40),
-        const Icon(Icons.error_outline, size: 72, color: VigilColors.critical),
+        const Spacer(),
+        const Icon(Icons.error_outline, size: 64, color: VigilColors.critical),
         const SizedBox(height: 18),
         Text(_error ?? 'O emparelhamento não terminou.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 22),
-        FilledButton(
-          onPressed: () => setState(() {
-            _step = _Step.paste;
-            _error = null;
-            _claim = null;
-          }),
-          child: const Text('Tentar com outro código'),
-        ),
+        const Spacer(),
       ];
 }

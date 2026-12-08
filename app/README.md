@@ -17,9 +17,13 @@ SAS, request signing, HTTPS client, update signatures) runs in the Rust core (`.
 
 ## Instalar o protótipo
 
-Os ficheiros estão em https://github.com/X-Delta-Core/xdc-vigil.server/releases/latest. O protótipo ainda não
-está assinado (sem certificado de assinatura nem conta Apple Developer), por isso o sistema avisa na primeira
-instalação. O SHA-256 de cada ficheiro está em `vigil-update.json`, assinado pela X Delta Core.
+Os ficheiros estão em https://github.com/X-Delta-Core/xdc-vigil.server/releases/latest. Cada alteração em `main`
+publica automaticamente um novo protótipo ("Vigil <versão> (protótipo)"). O protótipo ainda não está assinado
+(sem certificado de assinatura nem conta Apple Developer), por isso o sistema avisa na primeira instalação. O
+SHA-256 de cada ficheiro está em `vigil-update.json`.
+
+Enquanto não houver chave de lançamento, as atualizações dentro da aplicação estão desligadas: para atualizar,
+transfira e instale o protótipo mais recente por cima do anterior (no Android, veja o passo 1).
 
 **Windows 10/11** (`Vigil-Setup-x64.exe`, sem permissões de administrador)
 
@@ -40,10 +44,12 @@ instalação. O SHA-256 de cada ficheiro está em `vigil-update.json`, assinado 
 
 **Android** (`vigil-android.apk`)
 
-1. Transfira `vigil-android.apk` no telemóvel e abra-o.
-2. Se o Android pedir, toque em **Definições** e ative **Permitir desta fonte** para a aplicação que usou
+1. Se já tem um protótipo anterior do Vigil, **desinstale-o primeiro** (mantenha premido o ícone › Desinstalar):
+   cada protótipo é assinado com uma chave de teste diferente e o Android recusa instalar por cima ("Aplicação
+   não instalada"). Depois de desinstalar, volte a emparelhar os servidores.
+2. Transfira `vigil-android.apk` no telemóvel e abra-o.
+3. Se o Android pedir, toque em **Definições** e ative **Permitir desta fonte** para a aplicação que usou
    (navegador ou Ficheiros). Volte atrás e toque em **Instalar**.
-3. Para as atualizações dentro do Vigil, o Android pede a mesma autorização para o Vigil uma vez.
 
 **iOS**: ainda não disponível (fase 2: TestFlight / App Store).
 
@@ -82,6 +88,33 @@ Fake fleet (`demo-*.example`), no network, no keystore, no updates, and a perman
 "MODO DEMONSTRAÇÃO · dados fictícios" so screenshots can never be mistaken for real servers. If the security
 core fails to load, the app also starts in demo mode and the banner says why.
 
+## Desktop: the notch strip
+
+On Windows and macOS there is no app window. `lib/desktop/` draws a strip at the top centre of the screen: the
+hardware notch on Macs that have one (440 x 34, black, camera gap), a floating capsule elsewhere (30 tall, 10
+below the top edge).
+
+- **Strip:** one glyph per server and one square per published site. Each state has its own shape and colour:
+  grey dot when ok, amber triangle for a warning, pulsing coral diamond when critical, hollow dot when out of
+  contact. The ring on the right shows how much of the fleet is in contact.
+  - A warning shows its reason in the strip for 4 s; a critical one stays until the drawer is opened.
+- **Hover** shows the legend: every server with its state.
+- **Opening the drawer:** a click, Ctrl+Alt+V (⌃⌥V), or the tray / menu-bar icon. The drawer (960 wide) shows:
+  - "Frota" and the Completo/Leve switch, plus the Análise and Definições buttons;
+  - servers in rings around their pictures, with the one that needs attention larger in the middle;
+  - the fleet numbers and a search field.
+- **Server page:** a click on a server opens its page in place: Abrir Keel, the 15-minute tunnel (Administrador),
+  and the Desempenho, Alertas and Acesso tabs.
+- **Sheets:** pairing (Receber de um telemóvel, Adicionar com código), Conta Vigil, Definições and Análise open
+  inside the drawer.
+- **Closing:** the drawer closes when the pointer leaves (not while typing in the search field or while a sheet
+  is open), on Esc, or with another click on the strip.
+- **Tray / menu bar:** Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições, Sair do Vigil.
+- **Start with the system:** a switch in Definições, off by default.
+
+The native side (window shape, click-through, tray, hotkey, start with the system) is described in
+`native/README.md`. Phones keep the app screens (`lib/screens/`).
+
 ## Flows
 
 - **Phone pairing:** scan Keel's QR code (`vigil://pair?v=1&u&t&k`) → code checked in Rust → claim → Keel's
@@ -94,6 +127,21 @@ core fails to load, the app also starts in demo mode and the banner says why.
 - **Server page:** summary, alerts, *Abrir Keel* (one-time link opened in the system browser; only accepted on the
   panel address or the currently open Keel tunnel) and, for administrators, a 15-minute tunnel: `POST` answers
   `starting` and the app polls `GET /v1/tunnel` every 2 s for up to 90 s.
+
+## Private network
+
+Keel answers Vigil only over a private network: Tailscale (recommended), NetBird, ZeroTier, the same LAN or
+another VPN. The QR code's address is the server's private address (usually `https://<host>.<tailnet>.ts.net`
+via Tailscale Serve, or `http://<private IP>:8095`). Before scanning or pasting a code the app shows a short
+checklist; when a server on a private address cannot be reached at all, it shows "Fora da rede privada" with a
+button that opens Tailscale (or its download page). The address classification is `network_kind` in
+`core/src/qr.rs` (`*.ts.net`, `100.64.0.0/10` and `fd7a:115c:a1e0::/48` are Tailscale).
+
+## Brand
+
+The Vigil mark (an eye whose pupil is a server stack) is `docs/assets/brand/vigil-mark.svg`. Every app icon,
+the Android splash, the iOS launch image, the DMG volume icon, the in-app mark and the light/dark logo
+variants are generated from it with `python tools/app_icons.py`.
 
 ## Server photos
 
@@ -144,8 +192,14 @@ Release keys:
   `$env:VIGIL_DEV_UPDATE_KEY = '<public key>'` before `flutter run`, and sign a local folder with
   `python scripts/release.py sign <folder> --version X.Y.Z --key-file <dev key file>`.
 
-Publishing: bump `version:` in `pubspec.yaml` and `lib/version.dart` (tests check they match), then push a tag
-`vX.Y.Z`. `.github/workflows/release.yml` builds Windows, macOS and Android, signs the manifest with
+Prototype releases: every push to `main` that touches `app/`, `core/` or `.github/workflows/` publishes a normal
+(latest) release tagged `v<version>-proto.<run number>`, with no secrets needed. Without `VIGIL_RELEASE_KEY` the
+manifest has no `.sig` and the in-app updater refuses it; without the Android keystore the APK carries the
+runner's debug key, which changes every run. The newest 5 prototype releases are kept. The manifest of such a
+release has `"channel": "prototype"` and `"tag"`; its `version` stays the pubspec version.
+
+Publishing a signed release: bump `version:` in `pubspec.yaml` and `lib/version.dart` (tests check they match),
+then push a tag `vX.Y.Z`. `.github/workflows/release.yml` builds Windows, macOS and Android, signs the manifest with
 `VIGIL_RELEASE_KEY`, checks that the signature verifies with a pinned key and publishes the release. Android
 release signing uses the `ANDROID_KEYSTORE_*` secrets; every release must use the same keystore. Authenticode
 (`WINDOWS_CERT_*`) and Developer ID with notarization (`APPLE_*`) are used automatically once those secrets
