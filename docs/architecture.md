@@ -1,42 +1,43 @@
 <p align="right">
 <img src="assets/v1/lang-en-on.svg" height="30" alt="English (this page)"/>
-<a href="pt-PT/README.md"><img src="assets/v1/lang-pt-PT.svg" height="30" alt="Português (summary)"/></a>
-<a href="pt-BR/README.md"><img src="assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil) (summary)"/></a>
-<a href="es/README.md"><img src="assets/v1/lang-es.svg" height="30" alt="Español (summary)"/></a>
-<a href="fr/README.md"><img src="assets/v1/lang-fr.svg" height="30" alt="Français (summary)"/></a>
-<a href="de/README.md"><img src="assets/v1/lang-de.svg" height="30" alt="Deutsch (summary)"/></a>
+<a href="pt-PT/architecture.md"><img src="assets/v1/lang-pt-PT.svg" height="30" alt="Português"/></a>
+<a href="pt-BR/architecture.md"><img src="assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil)"/></a>
+<a href="es/architecture.md"><img src="assets/v1/lang-es.svg" height="30" alt="Español"/></a>
+<a href="fr/architecture.md"><img src="assets/v1/lang-fr.svg" height="30" alt="Français"/></a>
+<a href="de/architecture.md"><img src="assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
 </p>
 
 <img src="assets/v1/page-architecture-en.svg" width="100%" alt="XDC Vigil · Architecture — how it is built. Flutter UI, a shared Rust core, native shells and the threat model."/>
 
 # Vigil · Architecture
 
-This document describes how Vigil is built and why. What Vigil must do is in the [product requirements](prd.md); the visual language is in the [design system](design-system.md). The wire contract with XDC Keel is [`vigil-pairing.md`](https://github.com/X-Delta-Core/xdc-keel.server/blob/main/docs/vigil-pairing.md) (protocol v1) and is authoritative: where this document and the contract differ, the contract wins.
+This document describes how Vigil is built and why. What Vigil must do is in the [product requirements](prd.md); the visual language is in the [design system](design-system.md). The wire contract with [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server) is [`vigil-pairing.md`](https://github.com/X-Delta-Core/xdc-keel.server/blob/main/docs/vigil-pairing.md) (protocol v1) and is authoritative: where this document and the contract differ, the contract wins.
 
 ## Overview
 
-<img src="assets/v1/arch-overview.svg" width="100%" alt="Vigil architecture: on each device, native shells host a Flutter UI that calls a shared Rust core (crypto, pairing, signed requests, storage) through flutter_rust_bridge, with keys wrapped by the platform keystore; on the server, the Vigil module of XDC Keel answers signed HTTPS requests."/>
+<img src="assets/v1/arch-overview.svg" width="100%" alt="Vigil architecture: on each device, native shells host a Flutter UI that calls a shared Rust core (crypto, pairing, signed requests, hand-off) through flutter_rust_bridge, with keys sealed by the platform keystore; on the server, the Vigil module of XDC Keel answers signed requests."/>
 
 Three layers on every device:
 
-1. **A Flutter UI (Dart)** draws every screen once for all platforms: the fleet drawer, rings, server page, analysis, the phone tabs and the pairing wizard.
-2. **A shared Rust core, `vigil-core`,** holds everything that decides whether Vigil trusts a server: QR parsing, the pairing transcript and code, verification of Keel's signature, device keys, signed requests and the HTTPS client. The UI calls it through **flutter_rust_bridge**. The UI never makes a trust decision.
-3. **Thin native shells** do what Flutter cannot: the macOS notch panel (Swift, `NSPanel`), the Windows tray icon and flyout, and access to each platform's keystore and biometric prompt.
+1. **A Flutter UI (Dart)** draws every screen once for all platforms. Today (0.1.0) it has the server list with rings and machine photos, the server page, the QR scanner and pairing wizard, the two desktop hand-off screens (the desktop's QR code and the phone's delegation step), the desktop's **Adicionar com código** screen, the optional **Vigil account** screen (sign-in, device approval, deliveries to computers) and the update banner. The fleet drawer, the analysis window and the phone tabs are planned.
+2. **A shared Rust core, `vigil-core`,** holds everything that decides whether Vigil trusts a server or an update: QR parsing, the pairing transcript and code, verification of Keel's signature, device keys, signed requests, the desktop hand-off, the Vigil account (signed account requests, the encrypted vault, the 6-digit device link), update verification and the HTTP client. The UI calls it through **flutter_rust_bridge**. The UI never makes a trust decision.
+3. **Thin native shells** do what Flutter cannot: the macOS notch panel (Swift, `NSPanel`) and the Windows tray icon. Both exist in `native/` but are not yet wired into the app runners (see `native/README.md`). The keystore is reached through the `flutter_secure_storage` plugin; the biometric prompt is planned.
 
-On the server, the **Vigil module of XDC Keel** answers pairing and the device API under `/api/vigil/`, keeps the list of devices and their roles, checks every signature and writes the audit log. In protocol v1 the device talks to the panel URL directly over HTTPS; there is no relay and no push yet.
+On the server, the **Vigil module of XDC Keel** answers pairing and the device API under `/api/vigil/`, keeps the list of devices and their roles, checks every signature and writes the audit log. In protocol v1 the device talks to the panel URL directly, over HTTPS (or plain HTTP for a panel on a private network, see Transport); there is no relay and no push yet.
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| `core/` | `vigil-core` (Rust, `#![forbid(unsafe_code)]`). Modules: `qr` (strict parsing of `vigil://pair`), `pairing` (transcript, 6-digit code, claim and status), `keys` (device and Keel Ed25519 keys), `signing` (signed request message), `nonce` (single-use nonces), `time` (clock and skew), `client` (Keel client over a `Transport` trait), `handoff` (desktop delegation hand-off), `model` (API types), `b64`, `error` |
-| `core/tests/` | Unit and integration tests, and `vectors/vigil-v1.json`, cross-check vectors shared with Keel |
-| `app/` | The Flutter app (Dart) |
+| `core/` | `vigil-core` (Rust, `#![forbid(unsafe_code)]`). Modules: `qr` (strict parsing of `vigil://pair`), `pairing` (transcript, 6-digit code, claim and status), `keys` (device and Keel Ed25519 keys), `signing` (signed request message), `nonce` (single-use nonces), `time` (clock and skew), `client` (Keel client over a `Transport` trait), `handoff` (desktop delegation hand-off), `account` (Vigil account client and signed account requests), `vault` (vault encryption and key wraps), `link` (adding a device: commitment and 6-digit code), `update` (signed update manifest), `model` (API types, including `server.hardware`), `b64`, `error` |
+| `core/tests/` | `vectors.rs`, which checks the core against `vectors/vigil-v1.json`, the cross-check vectors shared with Keel. Unit tests live next to the code in `core/src` |
+| `app/` | The Flutter app (Dart); `app/lib/account/` is the Vigil account (sign-in, sync, automatic hand-off); `app/lib/update/` is the updater; `app/assets/servers/` holds the machine photos and their credits |
 | `app/rust/` | `vigil_bridge`, the flutter_rust_bridge crate: thin wrappers, every check stays in `vigil-core` |
-| `native/` | Platform code outside Flutter: the macOS notch panel and the Windows tray and flyout |
-| `tools/` | `vigil_ref.py`, an independent Python reference implementation of the protocol, and `gen_vectors.py`, which produces the vectors from it |
-| `scripts/` | `sign.py` (file signatures) and repository scripts |
-| `.github/` | CODEOWNERS and the automatic checks |
+| `app/rust_builder/` | Cargokit, generated by flutter_rust_bridge 2.11.1: builds the Rust crate inside each platform's Flutter build |
+| `native/` | Platform code outside Flutter: the macOS notch panel and the Windows tray icon |
+| `tools/` | `vigil_ref.py`, an independent Python reference implementation of the protocol; `gen_vectors.py`, `gen_update_vector.py` and `gen_account_vectors.py`, which produce the cross-check vectors; `server_photos.py`, which prepares the machine photos |
+| `scripts/` | `sign.py` (file signatures), `release.py` (release key, update manifest) and the codegen scripts |
+| `.github/` | `workflows/`: Rust core, Flutter app (tests and debug builds for Windows, Android, iOS and macOS), file signatures and cross-check vectors, and the release workflow |
 
 ### Why Flutter and a Rust core
 
@@ -46,22 +47,28 @@ On the server, the **Vigil module of XDC Keel** answers pairing and the device A
 
 ## Desktop shells
 
+Both shells are written but not yet wired into the Flutter runners, so they do not run in today's builds (`native/README.md` lists the steps).
+
 ### macOS: the notch panel
 
-- A borderless, non-activating `NSPanel` at a window level above the menu bar, on every Space, that never takes focus from the app in front.
-- Placed from the screen's notch geometry (`NSScreen.auxiliaryTopLeftArea` and `auxiliaryTopRightArea`) so the black strip extends the hardware notch to both sides. On screens without a notch it becomes a capsule centred at the top.
-- Redraws only when new data arrives, so its cost at rest stays near zero.
-- Hover shows the legend; a click opens the fleet drawer; a right-click opens Settings. The menu bar item opens the same panel design.
+Today (`native/macos/NotchPanel.swift`):
 
-### Windows: tray, flyout and capsule
+- A borderless, non-activating `NSPanel` one level above the main menu, on every Space, that never takes focus from the app in front.
+- Placed from the screen's notch geometry (`NSScreen.auxiliaryTopLeftArea` and `auxiliaryTopRightArea`) so the black strip extends the hardware notch to both sides. On screens without a notch it becomes a black capsule, 260 by 32 px, centred near the top.
+- Fed by the Flutter app on the `xdc.vigil/notch` channel (`update` with a name, health and machine kind per machine, `hide`, `show`), at most 16 machines. Each machine is a small round photo of its kind with a ring in its health colour, and shows its name as a tooltip. A click sends `open` back to Flutter.
+- A critical glyph pulses unless the system's *Reduce motion* is on.
 
-- A borderless, always-on-top capsule centred at the top of the screen with the same symbols, legend and drawer.
-- A tray icon with a flyout, and the global shortcut `Ctrl+Alt+V`.
-- Confirmations through Windows Hello.
+Planned: the hover legend, right-click for Settings, the menu bar item, and stopping all animation when nothing is critical so the cost at rest stays near zero.
+
+### Windows: tray icon
+
+Today (`native/windows/vigil_tray.cpp`): a tray icon whose tooltip the Flutter app sets on the `xdc.vigil/tray` channel; when an alert starts it shows one generic system notification with no server name or detail; clicking the icon brings the main window forward and sends `open` to Flutter.
+
+Planned: the always-on-top capsule at the top of the screen with the same symbols, legend and drawer, a flyout, the global shortcut `Ctrl+Alt+V`, and confirmations through Windows Hello.
 
 ### Android and iOS
 
-The Flutter app is the whole app. Platform code covers the keystore, the biometric prompt (`BiometricPrompt`, LocalAuthentication), home-screen widgets (read-only) and, on Android, `FLAG_SECURE` on sensitive screens.
+The Flutter app is the whole app; iOS needs 15.5 or newer (required by the QR scanner). On Android, `FLAG_SECURE` is set on the whole app window, so no screen can be captured or shown in the app switcher. Planned: the biometric prompt (`BiometricPrompt`, LocalAuthentication) and read-only home-screen widgets.
 
 ## Pairing and delegation
 
@@ -70,7 +77,7 @@ The Flutter app is the whole app. Platform code covers the keystore, the biometr
  ─────────────                                   ──────────────────
  admin: password + 2FA, role
  POST /api/vigil/pair/offer
- QR  vigil://pair?v=1&u&t&k&n  ───────────────►  parse QR strictly, pin k (Keel key)
+ QR  vigil://pair?v=1&u&t&k    ───────────────►  parse QR strictly, pin k (Keel key)
                                                  generate Ed25519 device key
                                ◄───────────────  POST {u}/api/vigil/pair/claim
                                                  {v, token, device_key, name, platform, nonce}
@@ -86,14 +93,28 @@ The Flutter app is the whole app. Platform code covers the keystore, the biometr
 
 Details the core enforces (also listed in the interop notes shared with Keel):
 
-- base64url is unpadded on output and tolerated with padding on input.
-- The transcript uses the raw decoded bytes (32 + 32 + 32 + 16), with the ASCII label and no separator.
+- base64url is unpadded both ways; padding and any other non-canonical input are rejected.
+- The transcript uses the raw decoded bytes (16 + 32 + 32 + 16), with the ASCII label and no separator.
 - Keel's `sas` must equal the recomputed one (constant-time comparison) and `keel_sig` is checked with strict Ed25519 verification; weak keys are rejected.
-- The QR parser accepts every parameter exactly once, nothing unknown, exact lengths, and an `https` panel URL without credentials, query or fragment.
+- The QR parser accepts every parameter exactly once, nothing unknown, exact lengths, and a panel URL without credentials, query or fragment. The URL must be `https`, except on a private network: plain `http` is accepted for private IP addresses (RFC 1918, link-local, `100.64.0.0/10`, `fc00::/7`) and for `.local`, `.lan`, `.internal` and `.home.arpa` names, and the app shows a warning. Loopback is accepted in debug builds only.
 - Every later request goes to `u` from the QR code. The `server.url` returned on approval is kept for display only.
 - The approved `role` must be `operator` or `admin`; anything else is refused.
 
-**Desktop delegation.** The desktop shows `vigil://delegate?v=1&k=<desktop key>&n=<name>&p=<platform>&h=<LAN host:port>&s=<secret>`. The phone scans it and calls `POST /api/vigil/v1/devices` on each chosen server (admin role). It then posts a sealed bundle to the desktop on the local network: ChaCha20-Poly1305 with a key derived by HKDF-SHA256 from the secret `s` (info `XDC-VIGIL-HANDOFF-v1` followed by the desktop key) and the desktop key as associated data. Only someone who saw the desktop screen knows `s`, so the network can neither read nor forge the bundle. Each server in the bundle carries `keel_sig`, Keel's Ed25519 signature over `SHA256("XDC-VIGIL-DELEGATE-v1" || desktop key || "\n" || device id || "\n" || server id || "\n" || url)`. The phone checks it against its own pinned key before sending, and the desktop checks it again on opening, so neither the network nor a tampered phone app can point the desktop at another server. The desktop listens for at most 5 minutes, then proves Keel accepted it with a signed request. This is section 6.1 of the pairing contract.
+**Desktop delegation.** The desktop shows `vigil://delegate?v=1&k=<desktop key>&n=<name>&p=<platform>&h=<LAN host:port>&s=<secret>` (`n` and `h` base64url-encoded). The phone scans it and calls `POST /api/vigil/v1/devices` on each chosen server (admin role). It then posts a sealed bundle to the desktop on the local network: ChaCha20-Poly1305 with a key derived by HKDF-SHA256 from the secret `s` (info `XDC-VIGIL-HANDOFF-v1` followed by the desktop key) and the desktop key as associated data. Only someone who saw the desktop screen knows `s`, so the network can neither read nor forge the bundle. Each server in the bundle carries `keel_sig`, Keel's Ed25519 signature over `SHA256("XDC-VIGIL-DELEGATE-v1" || desktop key || "\n" || device id || "\n" || server id || "\n" || url)`. The phone checks it against its own pinned key before sending, and the desktop checks it again on opening, so neither the network nor a tampered phone app can point the desktop at another server. The desktop listens for at most 5 minutes, stores the bindings, then makes its first signed request (`GET /api/vigil/v1/summary`) to each server; an answer confirms Keel accepted its key. Keel accepts at most 5 desktops per phone. This is section 6.1 of the pairing contract. When phone and desktop are in the same Vigil account, the same sealed bytes travel through the account mailbox instead of the local network, and the phone falls back to the local network if the mailbox fails (next section).
+
+**Desktop by code ("Adicionar com código", contract section 1.1).** For a computer without a phone, the administrator creates a desktop offer in Keel: valid for 300 seconds, single use, no QR image, only the same `vigil://pair?v=1&u&t&k` text. The desktop app (macOS, Windows, Linux) accepts only that text, parses it with the same strict parser, pins `k`, and claims with platform `windows`, `macos` or `linux`; Keel refuses a desktop platform on a phone offer and the other way round. Transcript, `keel_sig`, the 6-digit code and the approval are the same as for a phone. The app clears the pasted code after the claim. A desktop paired this way cannot delegate (`POST /api/vigil/v1/devices` stays phone-only).
+
+## Vigil account
+
+The optional account is described in full in [account.md](account.md). In short:
+
+- **Server:** the `vigil` module of xdc-api at `https://api.xdeltacore.com/api/vigil` (a debug build may point elsewhere with `--dart-define=VIGIL_ACCOUNT_URL=...`; plain HTTP only to loopback).
+- **Sign-in:** Google in the system browser with PKCE and a one-shot loopback redirect, or the X Delta Core account (e-mail, password, two-step code when enabled). No other provider.
+- **Keys:** each device adds an Ed25519 account key and an X25519 box key, separate from its Keel key, so the account server cannot link a device to its Keel servers. Every account request is signed (`XDC-VIGIL-ACCOUNT-v1`), with no bearer token.
+- **Vault:** the server list (id, name, URL, Keel key, machine kind, which account devices hold it and which are Administrator) is encrypted with ChaCha20-Poly1305 under a vault key that only the devices hold, wrapped for each trusted device and signed by the device that wrapped it. The app refuses a version or epoch lower than the highest it has seen. Keel device keys, device ids and roles are never in the vault.
+- **Adding a device:** commit-then-reveal; both screens show a 6-digit code; the user approves on a trusted device.
+- **Automatic hand-off:** a phone, after each sync (at least every minute while open), delegates each server where it is Administrator to every account computer that is not yet on it, and seals the bundle to that computer's box key through the account mailbox. The computer checks every `keel_sig` as in contract 6.1. Servers where the phone is only Operator are shown on the computer as "abrir no telemóvel para autorizar".
+
 
 ## Signed requests
 
@@ -121,7 +142,7 @@ The signed message is:
 
 ### Transport
 
-HTTPS only (plain HTTP to `127.0.0.1` or `localhost` in debug builds only), certificate validation by the platform's trusted roots through rustls, **no redirects followed**, responses capped at 1 MiB. Without the `net` feature, the core builds as pure logic and the tests run over a mock transport.
+HTTPS, with plain HTTP only for the private-network panels described above (loopback in debug builds only). Certificates are validated by rustls against its bundled WebPKI (Mozilla) root set, not the operating system's store. **No redirects followed**, responses capped at 1 MiB. Without the `net` feature, the core builds as pure logic and the tests run over a mock transport.
 
 ### Device API used (v1)
 
@@ -130,7 +151,8 @@ HTTPS only (plain HTTP to `127.0.0.1` or `localhost` in debug builds only), cert
 | `GET /api/vigil/v1/summary` | operator | Rings, notch symbols, server page |
 | `GET /api/vigil/v1/alerts` | operator | Alerts list and notch colours |
 | `POST /api/vigil/v1/dashboard` | operator | **Open Keel**: one-time sign-in link, 60 s |
-| `POST` / `DELETE /api/vigil/v1/tunnel` | admin | Temporary Keel access tunnel, 5 to 120 min |
+| `GET /api/vigil/v1/tunnel` | operator | Tunnel state and address |
+| `POST` / `DELETE /api/vigil/v1/tunnel` | admin | Temporary Keel access tunnel, `{"minutes": 5..120}` (Vigil asks for 15) |
 | `POST /api/vigil/v1/devices` | admin | Delegating a desktop |
 | `DELETE /api/vigil/v1/devices/self` | any | Unpairing |
 
@@ -145,7 +167,7 @@ Each device has one Ed25519 identity key. Protocol v1 requires Ed25519, and not 
 | Platform | Today (0.1.0) | Target before release |
 |---|---|---|
 | macOS, iOS | Keychain item, *this device only*: never synced to iCloud, never restored to another device | Also gated by Secure Enclave-backed access control (biometrics or device passcode) |
-| Android | Encrypted with an Android Keystore AES key (StrongBox or TEE where available) | Also requires user authentication on the Keystore key |
+| Android | Encrypted with an Android Keystore AES key (`flutter_secure_storage` encrypted shared preferences; hardware-backed where the device provides it) | Also requires user authentication on the Keystore key, and asks for StrongBox where available |
 | Windows | DPAPI, bound to the signed-in user | Also behind Windows Hello |
 
 "The private key never leaves the device" holds strictly: the seed exists in clear only in memory, briefly, on the device. "Never exported from hardware" holds for the sealing key, not for the Ed25519 seed itself. The seed passes through the Dart layer on its way from the keystore to the core; keeping it inside native and Rust code only is a hardening step to take before release. If protocol v2 allows P-256 device keys, the Secure Enclave and StrongBox can hold the signing key directly.
@@ -154,20 +176,20 @@ Keel's own identity key (Ed25519) is pinned from the QR code and stored next to 
 
 ## Data on the device
 
-| Kept (encrypted at rest) | Never kept |
+| Kept today (encrypted at rest) | Never kept |
 |---|---|
-| Server bindings: panel URL, pinned Keel key, device id, role, server name | Passwords and 2FA codes |
-| The sealed device seed | Keel session cookies or dashboard links after use |
-| Preferences and machine images (including user photos) | File contents, environment variables, database credentials |
-| A cache of recent metrics, to show something without a network | |
+| Server bindings: panel URL, pinned Keel key, device id, role, server name, the machine's hardware as Keel reports it (`kind`, vendor, model, provider) | Passwords and 2FA codes |
+| With a Vigil account: the account keys (Ed25519 sign seed, X25519 box secret), the account identity and the vault (vault key, contents, version, epoch), each sealed by the keystore | The Google password or any Google token |
+| The sealed device seed and the device public key | Keel session cookies or dashboard links after use |
+| | File contents, environment variables, database credentials |
 
-Fleet history for the analysis window stays on the device, encrypted. Nothing is sent to X Delta Core.
+The machine photos are part of the app (one per `kind`); no photo of the user's own machines is taken or stored. Planned, and encrypted on the device in the same way: preferences, a cache of recent metrics to show something without a network, and the fleet history for the analysis window. Without a Vigil account, nothing is sent to X Delta Core. With one, X Delta Core's account server receives only what [account.md](account.md) lists: device public keys, names and platforms, the encrypted vault and encrypted mailbox messages, never server names, addresses or keys in clear.
 
 ## Threat model
 
 **Assets:** the device key (it can act on servers), the server bindings, the metrics and access history, and above all the servers themselves.
 
-**Trust anchors:** a person signed in to Keel as an administrator, the QR code on Keel's screen, Keel's identity key, and the device's keystore.
+**Trust anchors:** a person signed in to Keel as an administrator, the code shown in Keel (QR code or pasted text), Keel's identity key, the device's keystore, and the X Delta Core release key for updates. The Vigil account server is **not** a trust anchor for server access.
 
 | Threat | Mitigation |
 |---|---|
@@ -176,23 +198,48 @@ Fleet history for the analysis window stays on the device, encrypted. Nothing is
 | Man in the middle during pairing (rogue Wi-Fi, TLS-intercepting proxy) | Keel's key is pinned from the QR code before any traffic; the claim response must be signed by that key over the transcript; the 6-digit code ties both screens to the same exchange |
 | Replay of a captured request | Single-use nonce, 60 s time window, signature over method, path, time, nonce and body |
 | A stolen bearer token | There are none: every request is signed by a key that stays on the device |
-| Lost or stolen device | App lock with biometrics or PIN; key sealed by the keystore; revoke in Keel, effective at once; revoking a phone revokes the desktops it delegated |
+| Lost or stolen device | Key sealed by the keystore; revoke in Keel, effective at once; revoking a phone revokes the desktops it delegated. Planned: app lock with biometrics or PIN |
 | A malicious app or process reading the key | Seed sealed by the keystore and present in clear only during a signing call; Rust core without `unsafe`; zeroization |
 | Delegation bundle read or forged on the local network | AEAD with a key derived from a secret shown only on the desktop screen, bound to the desktop key |
-| A tampered or rebuilt app | Source files signed (`XDC-SIG`, checked in CI); release builds signed and, on macOS, notarised |
-| An action run by mistake | Confirmation on the device (biometrics; 2FA for critical actions), executed by Keel, recorded in its audit log |
+| A pasted desktop code leaked (chat, e-mail, screenshot) | Single use, valid 5 minutes; nobody gets in without the administrator approving the 6-digit code in Keel; the app clears it after the claim |
+| A compromised or malicious account server | Sees only ciphertext and public keys; cannot read the vault, add its own device without a person comparing 6 digits on two screens (commit-then-reveal), replay an older vault (version and epoch checked), or give any device access to a server. It can refuse service or delete the vault |
+| Someone signs in to the user's Vigil account | Their device stays pending and sees nothing until a trusted device approves it after comparing the 6-digit code; even then it has no server access without Keel |
+| Hand-off through the account mailbox read or forged | Sealed to the computer's box key, which the phone takes from the authenticated vault; every `keel_sig` checked on opening; messages deleted when read and expire after 10 minutes |
+| A tampered or rebuilt app | Source files signed (`XDC-SIG`, checked in CI); Android release builds signed with one fixed key. The release workflow can also sign the Windows files (Authenticode) and sign and notarise the macOS app (Developer ID) once those certificates are added; the first prototype ships without them |
+| A malicious or replayed update (compromised download, mirror or network) | Manifest signed with the release key pinned in the app, with a domain label of its own; strictly newer version only; downloads only from this repository's GitHub release URLs; size and SHA-256 of every file checked against the signed manifest, again right before installing; Android's installer also checks the APK signing key |
+| An action run by mistake | Executed by Keel and recorded in its audit log; only an admin device can open a tunnel. Planned: confirmation on the device (biometrics; 2FA for critical actions). Today a tunnel opens without a device confirmation |
 
 **Out of scope for v1, with a plan:**
-- *Response authenticity beyond TLS.* v1 signs requests only; responses (summary, dashboard link, tunnel address) rely on TLS and the platform's trusted roots. A compromised certificate authority could forge a response, though not act as the device. Proposed for v2: Keel signs responses with its identity key.
+- *Response authenticity beyond TLS.* v1 signs requests only; responses (summary, dashboard link, tunnel address) rely on TLS and its root certificates, and a plain-HTTP panel on a private network has not even that. A compromised certificate authority could forge a response, though not act as the device. Proposed for v2: Keel signs responses with its identity key.
 - *Self-signed panels.* With platform trust only, a panel with a self-signed certificate cannot be reached. Option for v2: a TLS key hash in the QR code.
 - *A fully compromised device.* Malware with the user's privileges at the moment of a signing call can act as that device until it is revoked. Keystore user-authentication and short sessions limit the window.
 
 ## Code integrity, updates and releases
 
 - **File signatures.** Every source file carries an `XDC-SIG` line in its header that identifies X Delta Core as the author, the same scheme XDC Keel uses. `python scripts/sign.py` adds or fixes it; `python scripts/sign.py --check` fails if any file lacks it, and runs in CI on every pull request. A pull request with an unsigned file does not pass.
-- **Cross-check vectors.** CI runs the core tests and `python tools/gen_vectors.py --check`, so the committed vectors always match the reference implementation, and Keel can load the same file in its own tests.
-- **Review.** CODEOWNERS makes the author's review mandatory; nothing reaches `main` without it.
-- **Releases (planned).** macOS builds signed with a Developer ID and notarised; Windows builds signed; Android through Play App Signing; iOS through the App Store. Updates come from those channels or from signed installers published by X Delta Core, never from an unsigned download.
+- **Cross-check vectors.** CI runs the core tests, `python tools/gen_vectors.py --check` and `python tools/gen_update_vector.py --check`, so the committed vectors always match the reference implementation and `scripts/release.py`, and Keel can load the same file in its own tests. The Flutter workflow runs `flutter analyze`, the app tests and debug builds for Windows, Android, iOS (unsigned) and macOS.
+- **Review.** Only the author merges into `main`; every pull request waits for the author's review.
+- **Releases.** Pushing a tag `vX.Y.Z` (equal to the version in `app/pubspec.yaml` and `app/lib/version.dart`) runs the release workflow: it builds the first-install files (`Vigil-Setup-x64.exe`, a per-user Inno Setup installer; `Vigil-macOS.dmg`; `vigil-android.apk`) and the update archives (`vigil-windows-x64.zip`, `vigil-macos-universal.zip`), signs the update manifest with the release key, checks that signature against a key pinned in the app and publishes the GitHub Release. The file names are stable, so `releases/latest/download/<name>` always points to the newest version; XDC Keel links to them. It refuses to start while no release key is pinned. Windows and macOS code signing (and macOS notarisation) run only when their certificates are set as secrets; until then Windows SmartScreen and macOS Gatekeeper warn on first open. The release key itself is described in [SECURITY.md](../SECURITY.md#release-key).
+
+### Updates
+
+Every GitHub Release carries `vigil-update.json` (app id, version, and for each platform asset its file name, size and SHA-256, plus an optional App Store or TestFlight link) and `vigil-update.json.sig`, an Ed25519 signature over `XDC-VIGIL-UPDATE-v1\n` followed by the manifest bytes. The core (`core/src/update.rs`) accepts an update only if, in this order:
+
+1. the signature verifies against a release key pinned in `RELEASE_KEYS` (while that list is empty, every update is refused);
+2. the manifest names this app and a version strictly newer than the running one (no downgrade);
+3. it lists an asset for this platform;
+4. the downloaded file, fetched only from this repository's release download URL and never larger than announced, has exactly the size and SHA-256 in the manifest.
+
+The manifest and signature are checked again from the raw bytes right before installing.
+
+The app checks once at start-up, quietly, and shows a banner when a newer version exists; installing is the user's choice. Then:
+
+| Platform | How the update is installed |
+|---|---|
+| Windows, Linux | A small script waits for Vigil to exit, keeps the current folder as `<folder>.previous`, puts the new version in place and starts it. If the new version does not write its start-up marker within 60 s, the script puts the previous version back. The user can also go back to the previous version by hand |
+| macOS | The same as Windows for a build outside the App Sandbox. Today's release builds use the App Sandbox, which cannot replace its own bundle, so Vigil opens the release page instead |
+| Android | The verified APK goes to the system installer, which asks the user and checks that the APK is signed with the same key as the installed app |
+| iOS | Nothing is downloaded: Vigil links to the App Store or TestFlight page from the signed manifest, or to the release page |
 
 ## Open questions with Keel
 

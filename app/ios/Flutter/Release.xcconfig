@@ -1,2 +1,3 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:f0c6a5c5a82573f0 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "Generated.xcconfig"

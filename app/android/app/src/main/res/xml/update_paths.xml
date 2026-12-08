@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the cache folder where the updater stores a verified APK is shared with the system installer. -->
+<paths>
+    <cache-path name="updates" path="." />
+</paths>

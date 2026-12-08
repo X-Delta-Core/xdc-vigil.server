@@ -18,10 +18,13 @@ pub fn random16() -> Result<[u8; 16]> {
     Ok(out)
 }
 
+/// Nonces seen (for lookup) and their order (for eviction).
+type Seen = (HashSet<[u8; 16]>, VecDeque<[u8; 16]>);
+
 /// Remembers the last `capacity` nonces handed out.
 #[derive(Debug)]
 pub struct NonceGuard {
-    inner: Mutex<(HashSet<[u8; 16]>, VecDeque<[u8; 16]>)>,
+    inner: Mutex<Seen>,
     capacity: usize,
 }
 

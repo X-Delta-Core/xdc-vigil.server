@@ -118,7 +118,7 @@ class RustCore implements VigilCore {
   @override
   Future<DelegateTarget> inspectDelegateUri(String uri) => _guard(() async {
         final t = await rs.inspectDelegateUri(uri: uri);
-        return DelegateTarget(name: t.name, platform: t.platform, host: t.host);
+        return DelegateTarget(name: t.name, platform: t.platform, host: t.host, desktopKey: t.desktopKey);
       });
 
   @override
@@ -128,6 +128,49 @@ class RustCore implements VigilCore {
   @override
   Future<Uint8List> sealHandoff(String delegateUri, List<String> desktopBindings) =>
       _guard(() => rs.handoffSeal(delegateUri: delegateUri, bindingsJson: desktopBindings));
+
+  @override
+  Future<bool> updatesEnabled() => rs.updateKeysPinned();
+
+  @override
+  Future<UpdateInfo?> checkUpdate({required String currentVersion, required String platform}) => _guard(() async {
+        final c = await rs.updateCheck(currentVersion: currentVersion, platform: platform);
+        if (!c.available) return null;
+        return UpdateInfo(
+          version: c.version,
+          assetName: c.assetName,
+          assetSize: c.assetSize.toInt(),
+          downloadUrl: c.downloadUrl,
+          storeUrl: c.storeUrl,
+          manifest: c.manifest,
+          signature: c.signature,
+        );
+      });
+
+  @override
+  Future<String> verifyUpdate(UpdateInfo info, {required String currentVersion, required String platform, required String path}) =>
+      _guard(() => rs.updateVerifyDownload(
+          manifest: info.manifest, signature: info.signature, currentVersion: currentVersion, platform: platform, path: path));
+
+  @override
+  Future<ClaimInfo> claimDesktop(String code, {required String deviceName, required String platform}) => _guard(() async {
+        final r = await rs.pairClaimDesktop(code: code.trim(), seed: await _seed(), deviceName: deviceName, platform: platform);
+        return ClaimInfo(requestId: r.requestId, sas: r.sas, url: r.url, keelKey: r.keelKey);
+      });
+
+  @override
+  Future<String> delegateToKey(PairedServer server, {required String desktopKey, required String name, required String platform}) => _guard(() async =>
+      rs.delegateToKey(bindingJson: server.bindingJson, seed: await _seed(), desktopKey: desktopKey, name: name, platform: platform));
+
+  @override
+  Future<Uint8List> sealHandoffBox({required String desktopKey, required String boxKey, required List<String> desktopBindings}) =>
+      _guard(() => rs.handoffSealBox(desktopKey: desktopKey, boxKey: boxKey, bindingsJson: desktopBindings));
+
+  @override
+  Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data) => _guard(() async {
+        final list = await rs.handoffOpenBox(seed: await _seed(), boxSecret: boxSecret, data: data);
+        return [for (final j in list) PairedServer(bindingJson: j)];
+      });
 
   @override
   Future<List<PairedServer>> openHandoff(String delegateUri, Uint8List data) => _guard(() async {

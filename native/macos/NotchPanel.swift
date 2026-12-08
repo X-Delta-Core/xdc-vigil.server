@@ -7,7 +7,9 @@ import SwiftUI
 /// housing, showing one glyph per machine. On screens without a notch it becomes a black capsule.
 ///
 /// Fed by the Flutter app through the `xdc.vigil/notch` channel:
-///   update  -> [{"name": String, "health": "ok|warn|critical|unknown"}]
+///   update  -> [{"name": String, "health": "ok|warn|critical|unknown", "kind": String}]
+/// `kind` is the machine type Keel reports (`mac-mini`, `vps`, ...); each machine is shown as a small round
+/// photo (the Flutter asset `assets/servers/<kind>.jpg`) with a ring in its health colour.
 ///   hide / show
 /// Clicking the strip sends `open` back so Flutter can show the fleet drawer.
 final class NotchController: NSObject {
@@ -24,8 +26,12 @@ final class NotchController: NSObject {
             switch call.method {
             case "update":
                 let items = (call.arguments as? [[String: Any]]) ?? []
-                self.model.glyphs = items.prefix(24).map {
-                    NotchGlyph(name: ($0["name"] as? String) ?? "", health: NotchHealth(rawValue: ($0["health"] as? String) ?? "") ?? .unknown)
+                self.model.glyphs = items.prefix(16).map {
+                    NotchGlyph(
+                        name: ($0["name"] as? String) ?? "",
+                        health: NotchHealth(rawValue: ($0["health"] as? String) ?? "") ?? .unknown,
+                        photo: ServerPhotos.image(kind: ($0["kind"] as? String) ?? "unknown")
+                    )
                 }
                 self.show()
                 result(nil)
@@ -99,10 +105,87 @@ enum NotchHealth: String {
     }
 }
 
+/// Each state has its own shape as well as its colour (never colour alone): ok = filled dot,
+/// warn = triangle, critical = diamond (pulsing unless Reduce Motion), no contact = hollow dot.
+struct StateMark: View {
+    let health: NotchHealth
+    var size: CGFloat = 9
+
+    var body: some View {
+        switch health {
+        case .ok:
+            Circle().fill(health.color).frame(width: size * 0.78, height: size * 0.78)
+        case .warn:
+            Triangle().fill(health.color).frame(width: size, height: size)
+        case .critical:
+            Diamond().fill(health.color).frame(width: size, height: size)
+        case .unknown:
+            Circle().stroke(health.color, lineWidth: 1.2).frame(width: size * 0.78, height: size * 0.78)
+        }
+    }
+}
+
+struct Triangle: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.midX, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            p.closeSubpath()
+        }
+    }
+}
+
+struct Diamond: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.midX, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.midY))
+            p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.midY))
+            p.closeSubpath()
+        }
+    }
+}
+
 struct NotchGlyph: Identifiable {
     let id = UUID()
     let name: String
     let health: NotchHealth
+    let photo: NSImage?
+}
+
+/// Server photos bundled by Flutter (app/assets/servers). Loaded once per kind and scaled down for the strip.
+enum ServerPhotos {
+    private static let kinds: Set<String> = [
+        "mac-mini", "mac-studio", "mac-pro", "imac", "macbook", "laptop", "desktop", "mini-pc",
+        "raspberry-pi", "nas", "vps", "cloud", "container", "phone", "unknown",
+    ]
+    private static var cache: [String: NSImage] = [:]
+
+    static func image(kind: String) -> NSImage? {
+        let kind = kinds.contains(kind) ? kind : "unknown"
+        if let hit = cache[kind] { return hit }
+        let asset = "assets/servers/\(kind).jpg"
+        let candidates = [
+            Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/App.framework/Resources/flutter_assets/\(asset)"),
+            Bundle.main.bundleURL.appendingPathComponent(FlutterDartProject.lookupKey(forAsset: asset)),
+        ]
+        guard let url = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+              let full = NSImage(contentsOf: url) else { return nil }
+        // 64 px is plenty for an 18 pt circle on a Retina screen.
+        let side: CGFloat = 64
+        let thumb = NSImage(size: NSSize(width: side, height: side))
+        thumb.lockFocus()
+        let s = full.size
+        let crop = min(s.width, s.height)
+        full.draw(in: NSRect(x: 0, y: 0, width: side, height: side),
+                  from: NSRect(x: (s.width - crop) / 2, y: (s.height - crop) / 2, width: crop, height: crop),
+                  operation: .copy, fraction: 1)
+        thumb.unlockFocus()
+        cache[kind] = thumb
+        return thumb
+    }
 }
 
 final class NotchModel: ObservableObject {
@@ -122,13 +205,23 @@ struct NotchStrip: View {
             HStack(spacing: 6) {
                 ForEach(model.glyphs) { g in
                     Group {
-                        if g.health == .unknown {
-                            Circle().stroke(g.health.color, lineWidth: 1.2)
+                        if let photo = g.photo {
+                            // Photo with the state mark beside it: the mark's shape carries the state.
+                            HStack(spacing: 3) {
+                                Image(nsImage: photo)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 18, height: 18)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(g.health.color, lineWidth: 1.2))
+                                    .opacity(g.health == .unknown ? 0.55 : 1)
+                                StateMark(health: g.health)
+                            }
                         } else {
-                            Circle().fill(g.health.color)
+                            // Photo missing from the bundle: the state mark alone.
+                            StateMark(health: g.health)
                         }
                     }
-                    .frame(width: 7, height: 7)
                     .opacity(g.health == .critical && pulse && !reduceMotion ? 0.45 : 1)
                     .help(g.name)
                 }

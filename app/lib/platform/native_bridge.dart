@@ -11,11 +11,12 @@ class NativeBridge {
   static const _notch = MethodChannel('xdc.vigil/notch');
   static const _tray = MethodChannel('xdc.vigil/tray');
 
-  static Future<void> update(List<({String name, Health health})> fleet, String sentence) async {
+  /// `kind` selects the photo the notch drawer shows (the Flutter asset `assets/servers/<kind>.jpg`).
+  static Future<void> update(List<({String name, Health health, HardwareKind kind})> fleet, String sentence) async {
     try {
       if (Platform.isMacOS) {
         await _notch.invokeMethod<void>('update', [
-          for (final f in fleet) {'name': f.name, 'health': f.health.name},
+          for (final f in fleet) {'name': f.name, 'health': f.health.name, 'kind': f.kind.wire},
         ]);
       } else if (Platform.isWindows) {
         await _tray.invokeMethod<void>('update', {

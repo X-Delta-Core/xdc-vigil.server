@@ -1,4 +1,6 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:3ad9235e65c7f404 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -70,7 +72,7 @@ class _DelegateScreenState extends State<DelegateScreen> {
       }
       if (!core.isDemo) {
         final sealed = await core.sealHandoff(_uri!, bindings);
-        await sendHandoff(_target!.host, sealed);
+        await _deliver(sealed);
       }
       if (mounted) setState(() => _done = true);
     } catch (e) {
@@ -79,6 +81,25 @@ class _DelegateScreenState extends State<DelegateScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// Same sealed bytes either way (contract 6.1): through the account mailbox when the desktop is a device
+  /// of this account (no shared network needed), otherwise, or if that fails, over the local network.
+  Future<void> _deliver(Uint8List sealed) async {
+    final account = AppScope.read(context).account;
+    final mailbox = await account?.mailboxFor(_target!.desktopKey);
+    if (account != null && mailbox != null) {
+      try {
+        await account.sendHandoff(mailbox, sealed);
+        _viaAccount = true;
+        return;
+      } catch (_) {
+        // Fall back to the local network below.
+      }
+    }
+    await sendHandoff(_target!.host, sealed);
+  }
+
+  bool _viaAccount = false;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +118,10 @@ class _DelegateScreenState extends State<DelegateScreen> {
                   Text('${t?.name ?? 'Computador'} recebeu ${_chosen.length} ${_chosen.length == 1 ? 'servidor' : 'servidores'}.',
                       textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 10),
+                  if (_viaAccount) ...[
+                    const Muted('Entregue cifrado através da sua conta Vigil.', size: 13),
+                    const SizedBox(height: 6),
+                  ],
                   const Muted('Pode revogar este computador a qualquer momento no Keel, em Definições › Vigil. Revogar este telemóvel revoga também os computadores que ele autorizou.'),
                   const Spacer(),
                   FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Concluir')),
@@ -112,7 +137,8 @@ class _DelegateScreenState extends State<DelegateScreen> {
                       const SizedBox(height: 8),
                       Headline('Autorizar «${t.name}»?'),
                       const SizedBox(height: 8),
-                      Muted('${t.platform == 'macos' ? 'Mac' : 'PC ${t.platform}'} na rede local (${t.host}). Escolha os servidores a partilhar.'),
+                      Muted('${t.platform == 'macos' ? 'Mac' : 'PC ${t.platform}'} (${t.host}). Escolha os servidores a partilhar. '
+                          'Se o computador estiver na sua conta Vigil, a entrega passa pela conta; senão, pela rede local.'),
                       const SizedBox(height: 16),
                       Expanded(
                         child: admins.isEmpty

@@ -37,6 +37,42 @@ abstract class VigilCore {
   Future<String> delegateToDesktop(PairedServer server, String delegateUri);
   Future<Uint8List> sealHandoff(String delegateUri, List<String> desktopBindings);
   Future<List<PairedServer>> openHandoff(String delegateUri, Uint8List data);
+
+  /// Computer without a phone (contract section 1.1): claims the code pasted from Keel. Then [pollStatus].
+  Future<ClaimInfo> claimDesktop(String code, {required String deviceName, required String platform});
+
+  // Automatic hand-off to a computer of the same Vigil account (docs/account.md section 8.2).
+  Future<String> delegateToKey(PairedServer server, {required String desktopKey, required String name, required String platform});
+  Future<Uint8List> sealHandoffBox({required String desktopKey, required String boxKey, required List<String> desktopBindings});
+  Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data);
+
+  // Application updates (core/src/update.rs). The demo core never offers one.
+  /// False when this build pins no release key: every update would be refused, so the app does not check.
+  Future<bool> updatesEnabled();
+  /// Latest signed release, or null when this version is current. Throws when the release is not trusted.
+  Future<UpdateInfo?> checkUpdate({required String currentVersion, required String platform});
+  /// Re-verifies the signed manifest and the downloaded file; returns the asset name.
+  Future<String> verifyUpdate(UpdateInfo info, {required String currentVersion, required String platform, required String path});
+}
+
+/// A verified newer release. `manifest`/`signature` are the raw signed bytes, re-verified before install.
+class UpdateInfo {
+  const UpdateInfo({
+    required this.version,
+    required this.assetName,
+    required this.assetSize,
+    required this.downloadUrl,
+    required this.storeUrl,
+    required this.manifest,
+    required this.signature,
+  });
+  final String version;
+  final String? assetName;
+  final int assetSize;
+  final String? downloadUrl;
+  final String? storeUrl;
+  final Uint8List manifest;
+  final String signature;
 }
 
 /// Error shown to the user. Never contains keys, tokens or signatures.

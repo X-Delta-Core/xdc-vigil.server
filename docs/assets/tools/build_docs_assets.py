@@ -7,8 +7,12 @@ it renders the same inside an <img> on GitHub. Output goes to a versioned folder
 change, raise VERSION and update the paths in the .md files, so no browser or image cache shows an
 old version.
 
-Cards that carry text exist in English (-en) and European Portuguese (-pt); the other translations
-use the English cards. Language buttons and the design-system boards are language-neutral.
+Every card that carries text exists in each documentation language: English (-en) and European
+Portuguese (-pt) are written inline below; Brazilian Portuguese (-br), Spanish (-es), French (-fr)
+and German (-de) come from docs/assets/tools/i18n/<code>.py, one STRINGS dict per language with the
+same keys and tuple shapes as the inline English entries. The architecture and design-system boards
+keep their English file names (arch-overview.svg, ds-palette.svg, ...) and get a -<code> suffix in
+the other languages. Language buttons are language-neutral.
 Every file is checked with xml.dom.minidom before it is written.
 
     python docs/assets/tools/build_docs_assets.py
@@ -34,8 +38,48 @@ VERSION = "v1"
 OUT = HERE.parent / VERSION
 TAU = math.tau
 BLACK = "#000000"
-LANGS = ("en", "pt")
+LANGS = ("en", "pt", "br", "es", "fr", "de")
 _count = {"n": 0, "kb": 0.0}
+
+# Translations beyond en/pt: docs/assets/tools/i18n/<code>.py defines STRINGS = {key: value}.
+EXTRA: dict[str, dict] = {}
+for _code in LANGS[1:]:            # pt.py holds only the board strings; the others hold everything
+    _f = HERE / "i18n" / f"{_code}.py"
+    if not _f.exists():
+        continue                    # tr() stops with the missing key when that language is built
+    _ns: dict = {}
+    exec(compile(_f.read_text(encoding="utf-8"), str(_f), "exec"), _ns)
+    EXTRA[_code] = _ns["STRINGS"]
+
+
+def tr(lang: str, key: str, base: dict):
+    """The inline value for en/pt, otherwise the value from the language's i18n file."""
+    if lang in base:
+        return base[lang]
+    try:
+        return EXTRA[lang][key]
+    except KeyError:
+        raise SystemExit(f"i18n/{lang}.py: missing key {key!r}") from None
+
+
+def suffix(lang: str) -> str:
+    """English boards keep their original names; other languages get -<code>."""
+    return "" if lang == "en" else f"-{lang}"
+
+
+# Short strings used inside several cards.
+MISC = {
+    "en": {"concept_tag": "CONCEPT · DEMO DATA", "concept_alt": "concept illustration with demo data",
+           "header_reason": "api-eu-01 · disk 86 %", "header_signed": "Signed requests",
+           "ring_reason": "disk 86 %", "fleet_agent": "agent"},
+    "pt": {"concept_tag": "CONCEITO · DADOS DE DEMONSTRAÇÃO", "concept_alt": "ilustração de conceito com dados de demonstração",
+           "header_reason": "api-eu-01 · disco 86 %", "header_signed": "Pedidos assinados",
+           "ring_reason": "disco 86 %", "fleet_agent": "agente"},
+}
+
+
+def misc(lang: str, key: str) -> str:
+    return tr(lang, "misc", MISC)[key]
 
 
 def write(name: str, svg: str) -> None:
@@ -113,6 +157,8 @@ IC = {
     "server": '<rect x="-7.5" y="-7" width="15" height="6" rx="1.5"/><rect x="-7.5" y="1" width="15" height="6" rx="1.5"/><path d="M-4.5-4h.01M-4.5 4h.01"/>',
     "doc": '<path d="M-5.5-8h7l4 4v12h-11z"/><path d="M-2.5-1h5M-2.5 3h5"/>',
     "eye": '<path d="M-8.5 0C-6-4.5-3-6.5 0-6.5S6-4.5 8.5 0C6 4.5 3 6.5 0 6.5S-6 4.5-8.5 0z"/><circle r="2.5"/>',
+    "download": '<path d="M0-8v10M-4.5-2.5 0 2l4.5-4.5M-7.5 4.5v3h15v-3"/>',
+    "desktop": '<rect x="-8" y="-7" width="16" height="11" rx="1.5"/><path d="M-3 7.5h6M0 4v3.5"/>',
 }
 
 
@@ -219,7 +265,7 @@ def chip(x, y, label, col, size=10.5, h=20, fill_op=0.1):
 
 
 def concept_tag(lang, x, y):
-    label = {"en": "CONCEPT · DEMO DATA", "pt": "CONCEITO · DADOS DE DEMONSTRAÇÃO"}[lang]
+    label = misc(lang, "concept_tag")
     p, w = pill(x, y, label, GOLD, 10.5, dot=True, fill_op=0.06, h=24)
     return p, w
 
@@ -230,10 +276,10 @@ L = {
         "pill": "DESKTOP AND MOBILE · IN DEVELOPMENT",
         "kicker": "COMPANION APP FOR XDC KEEL",
         "line1": "Your servers, always in view. On the desktop",
-        "line2a": "and on the phone, added only by ",
-        "line2b": "QR code.",
+        "line2a": "and on the phone, added only through ",
+        "line2b": "Keel.",
         "facts": ["macOS · Windows", "Android · iOS later", "Source-available"],
-        "head_alt": "XDC Vigil — companion app for XDC Keel. Your servers always in view on the desktop and the phone, added only by scanning a QR code. In development.",
+        "head_alt": "XDC Vigil — companion app for XDC Keel. Your servers always in view on the desktop and the phone, added only with a code shown in Keel. In development.",
         "btn": {"pairing": "Pairing", "screens": "Screens", "security": "Security"},
         "foot_kicker": "COMPANION APP FOR XDC KEEL",
         "foot_row": ["Notch", "Server rings", "Alerts", "Tunnels"],
@@ -244,10 +290,10 @@ L = {
         "pill": "DESKTOP E MOBILE · EM DESENVOLVIMENTO",
         "kicker": "APP COMPANHEIRA DO XDC KEEL",
         "line1": "Servidores sempre à vista. No computador",
-        "line2a": "e no telemóvel, adicionados só por ",
-        "line2b": "QR code.",
+        "line2a": "e no telemóvel, adicionados só através do ",
+        "line2b": "Keel.",
         "facts": ["macOS · Windows", "Android · iOS depois", "Source-available"],
-        "head_alt": "XDC Vigil — app companheira do XDC Keel. Os teus servidores sempre à vista no computador e no telemóvel, adicionados só lendo um QR code. Em desenvolvimento.",
+        "head_alt": "XDC Vigil — app companheira do XDC Keel. Os teus servidores sempre à vista no computador e no telemóvel, adicionados só com um código mostrado no Keel. Em desenvolvimento.",
         "btn": {"pairing": "Emparelhar", "screens": "Ecrãs", "security": "Segurança"},
         "foot_kicker": "APP COMPANHEIRA DO XDC KEEL",
         "foot_row": ["Notch", "Anéis por servidor", "Alertas", "Túneis"],
@@ -258,10 +304,10 @@ L = {
 
 SECTIONS = {
     "en": [("What it is", "FOR WHOM AND WHY"), ("Screens", "DESIGNED, NOT YET BUILT"),
-           ("Pairing by QR code", "PHONE ONLY, CONFIRMED IN KEEL"), ("Security model", "SECURITY IS THE ARCHITECTURE"),
+           ("Pairing", "BY PHONE OR BY CODE, CONFIRMED IN KEEL"), ("Vigil account", "OPTIONAL, END-TO-END ENCRYPTED"), ("Security model", "SECURITY IS THE ARCHITECTURE"),
            ("Platforms", "STATUS"), ("Documents", "WHERE TO READ MORE"), ("Licence", "SOURCE-AVAILABLE")],
     "pt": [("O que é", "PARA QUEM E PORQUÊ"), ("Ecrãs", "DESENHADOS, AINDA NÃO CONSTRUÍDOS"),
-           ("Emparelhar por QR code", "SÓ PELO TELEMÓVEL, CONFIRMADO NO KEEL"), ("Modelo de segurança", "A SEGURANÇA É A ARQUITETURA"),
+           ("Emparelhar", "PELO TELEMÓVEL OU POR CÓDIGO, CONFIRMADO NO KEEL"), ("Conta Vigil", "OPCIONAL, CIFRADA PONTA A PONTA"), ("Modelo de segurança", "A SEGURANÇA É A ARQUITETURA"),
            ("Plataformas", "ESTADO"), ("Documentos", "ONDE LER MAIS"), ("Licença", "SOURCE-AVAILABLE")],
 }
 
@@ -272,7 +318,8 @@ PAGES = {  # (kicker, title, gold italic word, subtitle)
            "security": ("XDC VIGIL · SECURITY", "Report it", "privately.", "How to disclose a vulnerability and what happens next."),
            "prd": ("XDC VIGIL · PRODUCT REQUIREMENTS", "What Vigil", "must do.", "Problem, users, goals, features per platform and milestones."),
            "architecture": ("XDC VIGIL · ARCHITECTURE", "How it is", "built.", "Flutter UI, a shared Rust core, native shells and the threat model."),
-           "design": ("XDC VIGIL · DESIGN SYSTEM", "Tokens and", "components.", "Colour, type, spacing, motion, the notch, rings and machine images."),
+           "design": ("XDC VIGIL · DESIGN SYSTEM", "Tokens and", "components.", "Colour, type, spacing, motion, the notch, rings and machine photos."),
+           "account": ("XDC VIGIL · ACCOUNT", "Every device,", "one list.", "Optional account: encrypted server list, device approval, hand-off to the computer."),
            "translation": ("XDC VIGIL · DOCUMENTATION", "Servers always", "in view.", "Desktop notch and phone app for XDC Keel. In development.")},
     "pt": {"changelog": ("XDC VIGIL · CHANGELOG", "O que mudou,", "versão a versão.", "A mais recente primeiro. SemVer 0.MINOR.PATCH na fase 0.x."),
            "contributing": ("XDC VIGIL · CONTRIBUIR", "Propor uma", "melhoria.", "Ambiente Flutter e Rust, assinaturas, o CLA e a revisão do autor."),
@@ -281,8 +328,15 @@ PAGES = {  # (kicker, title, gold italic word, subtitle)
            "prd": ("XDC VIGIL · REQUISITOS DE PRODUTO", "O que o Vigil", "tem de fazer.", "Problema, utilizadores, objetivos, funcionalidades e marcos."),
            "architecture": ("XDC VIGIL · ARQUITETURA", "Como é", "construído.", "Interface Flutter, núcleo Rust partilhado, camadas nativas e ameaças."),
            "design": ("XDC VIGIL · DESIGN SYSTEM", "Tokens e", "componentes.", "Cor, tipografia, espaço, movimento, o notch, anéis e máquinas."),
+           "account": ("XDC VIGIL · CONTA", "Cada dispositivo,", "a mesma lista.", "Conta opcional: lista cifrada, aprovação de dispositivos e entrega ao computador."),
            "translation": ("XDC VIGIL · DOCUMENTAÇÃO", "Servidores sempre", "à vista.", "Notch no computador e app no telemóvel para o XDC Keel. Em desenvolvimento.")},
 }
+
+for _code in LANGS[2:]:
+    if _code in EXTRA:
+        L[_code] = tr(_code, "L", {})
+        SECTIONS[_code] = tr(_code, "SECTIONS", {})
+        PAGES[_code] = tr(_code, "PAGES", {})
 
 
 # ───────────────────────── header ─────────────────────────
@@ -320,10 +374,10 @@ def header(lang):
         scene.append(fade(2 + i, ring(x, y, r, v, 4.2 if r < 50 else 5.4, 3, begin=0.4 + i * 0.2)
                           + device(dev, x, y, scale, AMBER if dev == "vps" else GOLD)
                           + t(x, y + r + 26, name, 12.5, 700, TXT, extra=' text-anchor="middle"')))
-    scene.append(fade(5, t(cx, 268, "api-eu-01 · disk 86 %" if lang == "en" else "api-eu-01 · disco 86 %",
+    scene.append(fade(5, t(cx, 268, misc(lang, "header_reason"),
                            12, 700, AMBER, MONO, ' text-anchor="middle"')
                       + f'<rect x="790" y="288" width="300" height="1" fill="{EDGE}"/>'
-                      + t(cx, 308, "Pedidos assinados" if lang == "pt" else "Signed requests", 10.5, 600, MUTED,
+                      + t(cx, 308, misc(lang, "header_signed"), 10.5, 600, MUTED,
                           extra=' text-anchor="middle" letter-spacing="1.6"')))
     defs = ("<defs>" + SHINE + gold_defs()
             + f'<linearGradient id="screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{CARD2}"/>'
@@ -340,8 +394,8 @@ def header(lang):
 
 
 # ───────────────────────── buttons ─────────────────────────
-def button(lang, key, ic, primary=False):
-    label = L[lang]["btn"][key]
+def button(lang, key, ic, primary=False, label=None):
+    label = label or L[lang]["btn"][key]
     size, H = 15, 52
     w = int(text_w(label, size, 0.3) + 86)
     fill, col, stroke = (GOLD, "#14110A", GOLD) if primary else (CARD, TXT, EDGE2)
@@ -352,6 +406,57 @@ def button(lang, key, ic, primary=False):
               f'<path d="M-5 0h9M0-4.5l4.5 4.5-4.5 4.5"><animateTransform attributeName="transform" type="translate" '
               f'values="0 0;3 0;0 0" dur="2.2s" repeatCount="indefinite"/></path></g>')
     write(f"btn-{key}-{lang}.svg", doc(w, H, label, body))
+
+
+# ───────────────────────── download card ─────────────────────────
+# Tiles: (icon, platform, file name, two short lines). The file names are the stable release asset names.
+DOWNLOAD = {
+    "en": {"btn": "Download", "kicker": "DOWNLOAD · FIRST PROTOTYPE", "title_a": "Install", "title_b": "Vigil.",
+           "tiles": [("desktop", "Windows 10 / 11", "Vigil-Setup-x64.exe", ["Installer for your user,", "no administrator rights."]),
+                     ("laptop", "macOS", "Vigil-macOS.dmg", ["Open it and drag Vigil", "to Applications."]),
+                     ("phone", "Android", "vigil-android.apk", ["Allow installing apps", "from your browser."]),
+                     ("phone", "iPhone", "App Store", ["Phase 2: nothing to", "download yet."])],
+           "foot": "Not code-signed yet: the system warns on first install. Updates arrive signed, inside the app.",
+           "alt": ("Download the first prototype of XDC Vigil: an installer for Windows 10 and 11, a disk image for macOS "
+                   "and an APK for Android; the iPhone app comes later through the App Store.")},
+    "pt": {"btn": "Transferir", "kicker": "TRANSFERIR · PRIMEIRO PROTÓTIPO", "title_a": "Instalar o", "title_b": "Vigil.",
+           "tiles": [("desktop", "Windows 10 / 11", "Vigil-Setup-x64.exe", ["Instalador para o teu", "utilizador, sem admin."]),
+                     ("laptop", "macOS", "Vigil-macOS.dmg", ["Abre e arrasta o Vigil", "para Aplicações."]),
+                     ("phone", "Android", "vigil-android.apk", ["Permite instalar apps", "a partir do navegador."]),
+                     ("phone", "iPhone", "App Store", ["Fase 2: ainda nada", "para transferir."])],
+           "foot": "Ainda sem assinatura de código: o sistema avisa na primeira instalação. As atualizações chegam assinadas.",
+           "alt": ("Transferir o primeiro protótipo do XDC Vigil: instalador para Windows 10 e 11, imagem de disco para macOS "
+                   "e APK para Android; a app para iPhone chega mais tarde pela App Store.")},
+}
+
+
+def download_card(lang):
+    s = tr(lang, "download", DOWNLOAD)
+    W, H = 1200, 360
+    body = ("<defs>" + SHINE + gold_defs() + f'<clipPath id="frame"><rect width="{W}" height="{H}" rx="20"/></clipPath></defs>'
+            + card(W, H, 20, CARD) + '<g clip-path="url(#frame)">'
+            + fade(0, icon("download", 44, 44, 0.9) + t(62, 49, s["kicker"], 12, 700, GOLD, extra=' letter-spacing="3"'))
+            + fade(1, f'<text x="32" y="104" font-family="{SANS}" font-size="38" font-weight="800" letter-spacing="-1" fill="{TXT}">'
+                      f'{esc(s["title_a"])} <tspan font-family="{SERIF}" font-style="italic" font-weight="500" fill="url(#shine)">'
+                      f'{esc(s["title_b"])}</tspan></text>'))
+    tw, gap, x0, y0 = 266, 12, 32, 132
+    for i, (ic, name, file, lines) in enumerate(s["tiles"]):
+        x = x0 + i * (tw + gap)
+        later = i == 3
+        col = MUTED if later else GOLD
+        tile = (f'<rect x="{x}" y="{y0}" width="{tw}" height="160" rx="14" fill="{CARD2}" stroke="{EDGE2 if later else EDGE}"'
+                + (' stroke-dasharray="5 5"' if later else "") + "/>"
+                + f'<rect x="{x + 16}" y="{y0 + 16}" width="40" height="40" rx="11" fill="{col}" fill-opacity=".08" stroke="{col}" stroke-opacity=".4"/>'
+                + icon(ic, x + 36, y0 + 36, 1.1, col)
+                + t(x + 68, y0 + 33, name, 15, 800, TXT)
+                + t(x + 68, y0 + 52, file, 11.5, 600, GOLD_L if not later else MUTED, MONO)
+                + "".join(t(x + 16, y0 + 96 + k * 21, ln, 13, 400, SOFT) for k, ln in enumerate(lines)))
+        body += fade(2 + i, tile)
+    body += (f'<rect x="32" y="{y0 + 182}" width="{W - 64}" height="1" fill="{EDGE}"/>'
+             + icon("shield", 44, y0 + 205, 0.85) + t(62, y0 + 210, s["foot"], 13, 600, SOFT)
+             + f'<rect x="0" y="0" width="{W}" height="1.5" fill="url(#goldH)" opacity=".5">{anim("x", 9, [-W, W])}</rect></g>')
+    write(f"download-{lang}.svg", doc(W, H, s["alt"], body, FADE, serif=True))
+    button(lang, "download", "download", label=s["btn"])
 
 
 # ───────────────────────── language switch (language-neutral) ─────────────────────────
@@ -410,7 +515,7 @@ def screen_end(W):
 # ───────────────────────── screen 1: the notch, closed and on hover ─────────────────────────
 def screen_notch(lang):
     W, H = 1200, 440
-    s = {"en": ("THE NOTCH", "One symbol per machine.",
+    s = tr(lang, "screen_notch", {"en": ("THE NOTCH", "One symbol per machine.",
                 ["The notch grows to both sides. Grey means", "all good; amber is a warning, coral is", "critical. Nothing blinks without a reason.",
                  "", "Hover to read each symbol in one line.", "Click to open the fleet drawer."],
                 [("dot", MUTED, "prod-web-01", "all good", MUTED), ("dot", AMBER, "api-eu-01", "disk 86 %", AMBER),
@@ -425,7 +530,7 @@ def screen_notch(lang):
                  ("square", AMBER, "admin.example.com", "certificado expira em 6 d", AMBER),
                  ("hollow", MUTED, "db-main", "sem contacto há 4 min", MUTED),
                  ("tiny", SLATE, "staging-01", "manutenção, alertas silenciados", SLATE)],
-                "Clique para abrir · clique direito para Definições", "Notch fechado e legenda ao passar o rato")}[lang]
+                "Clique para abrir · clique direito para Definições", "Notch fechado e legenda ao passar o rato")})
     head = screen_frame(W, H, lang, s[0], s[1], s[2])
     cx = 820
     sc = [f'<rect x="440" y="24" width="736" height="{H - 48}" rx="16" fill="url(#screen)" stroke="{EDGE}"/>',
@@ -448,14 +553,14 @@ def screen_notch(lang):
     # cursor
     sc.append(f'<g transform="translate({cx - 150} 52)"><path d="M0 0v15l4-3.6 2.6 6 2.4-1-2.6-5.8H12z" fill="{TXT}" stroke="{BLACK}" stroke-width="1"/>'
               f'<animateTransform attributeName="transform" type="translate" values="{cx - 170} 70;{cx - 150} 52;{cx - 150} 52" dur="4s" repeatCount="indefinite"/></g>')
-    write(f"screen-notch-{lang}.svg", doc(W, H, f"{s[5]} ({'concept illustration with demo data' if lang == 'en' else 'ilustração de conceito com dados de demonstração'}).",
+    write(f"screen-notch-{lang}.svg", doc(W, H, f"{s[5]} ({misc(lang, 'concept_alt')}).",
                                           head + "".join(sc) + screen_end(W), FADE))
 
 
 # ───────────────────────── screen 2: the fleet drawer and its rings ─────────────────────────
 def screen_ring(lang):
     W, H = 1200, 470
-    s = {"en": ("THE FLEET DRAWER", "Every machine, a ring.",
+    s = tr(lang, "screen_ring", {"en": ("THE FLEET DRAWER", "Every machine, a ring.",
                 ["Three rings around the machine's own", "image: disk outside, memory, CPU inside.", "Amber from 85 %.",
                  "", "The machine that needs attention is", "drawn larger, in the middle."],
                 "Fleet", "4 machines · 3 sites · 2 warnings", ("Full", "Light"), "Pair",
@@ -464,7 +569,7 @@ def screen_ring(lang):
                 ["Três anéis à volta da imagem da própria", "máquina: disco por fora, memória, CPU", "por dentro. Âmbar a partir de 85 %.",
                  "", "A máquina que precisa de atenção", "aparece maior e ao centro."],
                 "Frota", "4 máquinas · 3 sites · 2 avisos", ("Completo", "Leve"), "Emparelhar",
-                ("Disco", "Memória", "CPU"), "Gaveta da frota com os anéis de cada servidor")}[lang]
+                ("Disco", "Memória", "CPU"), "Gaveta da frota com os anéis de cada servidor")})
     head = screen_frame(W, H, lang, s[0], s[1], s[2])
     dx, dy, dw, dh = 440, 24, 736, H - 48
     sc = [drawer(dx, dy, dw, dh, 28)]
@@ -480,7 +585,7 @@ def screen_ring(lang):
     machines = [(dx + 110, 200, 46, (52, 41, 18), "rack", "prod-web-01", "Ubuntu 24.04", "18 % · 41 % · 52 %", None),
                 (dx + 280, 200, 46, (34, 28, 12), "mini", "studio-mini", "macOS", "12 % · 28 % · 34 %", None),
                 (dx + 470, 192, 70, (86, 63, 37), "vps", "api-eu-01", "Debian 12", "37 % · 63 % · 86 %",
-                 "disk 86 %" if lang == "en" else "disco 86 %"),
+                 misc(lang, "ring_reason")),
                 (dx + 645, 200, 46, (61, 54, 23), "board", "lab-pi", "Raspberry Pi OS", "23 % · 54 % · 61 %", None)]
     for i, (x, y, r, v, dev, name, os_, nums, why) in enumerate(machines):
         big = r > 60
@@ -505,7 +610,7 @@ def screen_ring(lang):
     lg += (f'<circle cx="{lx}" cy="{py + 22}" r="5" stroke="{AMBER}" stroke-width="2.4"/>'
            + t(lx + 12, py + 26.5, "≥ 85 %", 12, 600, AMBER))
     sc.append(lg)
-    write(f"screen-ring-{lang}.svg", doc(W, H, f"{s[8]} ({'concept illustration with demo data' if lang == 'en' else 'ilustração de conceito com dados de demonstração'}).",
+    write(f"screen-ring-{lang}.svg", doc(W, H, f"{s[8]} ({misc(lang, 'concept_alt')}).",
                                          head + "".join(sc) + screen_end(W), FADE))
 
 
@@ -528,7 +633,7 @@ def line_path(vals, x, y, w, h, vmax=100):
 # ───────────────────────── screen 3: the server page ─────────────────────────
 def screen_server(lang):
     W, H = 1200, 520
-    s = {"en": ("SERVER PAGE", "One machine, up close.",
+    s = tr(lang, "screen_server", {"en": ("SERVER PAGE", "One machine, up close.",
                 ["Live charts, disks with a forecast of", "when they fill, access, services and", "quick actions. Every action is",
                  "confirmed on the device and run and", "logged by Keel."],
                 "‹ Fleet", "Operational", "Ubuntu Server 24.04 · Keel 0.9 · up 41 d",
@@ -541,7 +646,7 @@ def screen_server(lang):
                 "‹ Frota", "Operacional", "Ubuntu Server 24.04 · Keel 0.9 · ligado há 41 d",
                 ("Abrir Keel", "Túnel…", "Terminal"), ("Desempenho", "Discos", "Acessos", "Serviços", "Ações"),
                 ("CPU", "Memória"), [("Modelo", "rack · 8 vCPU"), ("Kernel", "6.8"), ("Carga", "0.42 0.51 0.48"), ("Ligação", "HTTPS · direta")],
-                "Reiniciar nginx em prod-web-01? Fica no registo de auditoria do Keel.", "Página da máquina na gaveta da frota")}[lang]
+                "Reiniciar nginx em prod-web-01? Fica no registo de auditoria do Keel.", "Página da máquina na gaveta da frota")})
     head = screen_frame(W, H, lang, s[0], s[1], s[2])
     dx, dy, dw, dh = 440, 24, 736, H - 48
     sc = [drawer(dx, dy, dw, dh, 28), t(dx + 28, dy + 36, s[3], 12.5, 700, GOLD)]
@@ -598,14 +703,14 @@ def screen_server(lang):
                       + icon("shield", sx + 14, dy + 422, 0.8)
                       + t(sx + 30, dy + 418, s[10].split("?")[0] + "?", 11, 700, TXT)
                       + t(sx + 30, dy + 434, s[10].split("?")[1].strip(), 10.5, 500, MUTED)))
-    write(f"screen-server-{lang}.svg", doc(W, H, f"{s[11]} ({'concept illustration with demo data' if lang == 'en' else 'ilustração de conceito com dados de demonstração'}).",
+    write(f"screen-server-{lang}.svg", doc(W, H, f"{s[11]} ({misc(lang, 'concept_alt')}).",
                                            head + "".join(sc) + screen_end(W), FADE))
 
 
 # ───────────────────────── screen 4: fleet analysis (main window) ─────────────────────────
 def screen_fleet(lang):
     W, H = 1200, 540
-    s = {"en": ("FLEET ANALYSIS", "The whole fleet, compared.",
+    s = tr(lang, "screen_fleet", {"en": ("FLEET ANALYSIS", "The whole fleet, compared.",
                 ["The main window opens on Analysis:", "indicators, a comparison of every machine,", "disk forecasts, access and open alerts",
                  "over 24 h, 7 d or 30 d. History stays", "encrypted on the device."],
                 "Analysis", ("24 h", "7 d", "30 d"),
@@ -616,7 +721,7 @@ def screen_fleet(lang):
                  "alertas em 24 h, 7 d ou 30 d. O histórico", "fica cifrado no dispositivo."],
                 "Análise", ("24 h", "7 d", "30 d"),
                 [("Disponibilidade", "30 d"), ("CPU", "média · pico"), ("Acessos bloqueados", "hoje"), ("Alertas abertos", "agora")],
-                ("Máquina", "Ligação", "CPU", "Memória", "Disco"), "Previsão de disco", "cheio em", "Janela de análise da frota")}[lang]
+                ("Máquina", "Ligação", "CPU", "Memória", "Disco"), "Previsão de disco", "cheio em", "Janela de análise da frota")})
     head = screen_frame(W, H, lang, s[0], s[1], s[2])
     wx, wy, ww, wh = 440, 24, 736, H - 48
     sc = [f'<rect x="{wx}" y="{wy}" width="{ww}" height="{wh}" rx="14" fill="{BG}" stroke="{EDGE2}"/>',
@@ -648,7 +753,7 @@ def screen_fleet(lang):
     cols = [wx + 28, wx + 170, wx + 238, wx + 318, wx + 398]
     th = "".join(t(x, ty, lab.upper(), 10, 700, MUTED, extra=' letter-spacing="1.4"') for x, lab in zip(cols, s[6]))
     rows = [("rack", "prod-web-01", "Keel", 18, 41, 52), ("vps", "api-eu-01", "Keel", 37, 63, 86),
-            ("board", "lab-pi", "Keel", 23, 54, 61), ("mini", "studio-mini", "agent" if lang == "en" else "agente", 12, 28, 34)]
+            ("board", "lab-pi", "Keel", 23, 54, 61), ("mini", "studio-mini", misc(lang, "fleet_agent"), 12, 28, 34)]
     tb = ""
     for i, (dev, name, link, c, m, d) in enumerate(rows):
         y = ty + 22 + i * 40
@@ -678,7 +783,7 @@ def screen_fleet(lang):
     sc.append(fade(5, f'<rect x="{wx + 28}" y="{tr_y + 80}" width="{ww - 56}" height="1" fill="{EDGE}"/>'
                       + f'<path d="{p1}" stroke="{AMBER}" stroke-width="1.8" stroke-opacity=".9"/>'
                       + f'<path d="{p2}" stroke="{GOLD}" stroke-width="1.6" stroke-opacity=".7"/>'))
-    write(f"screen-fleet-{lang}.svg", doc(W, H, f"{s[9]} ({'concept illustration with demo data' if lang == 'en' else 'ilustração de conceito com dados de demonstração'}).",
+    write(f"screen-fleet-{lang}.svg", doc(W, H, f"{s[9]} ({misc(lang, 'concept_alt')}).",
                                           head + "".join(sc) + screen_end(W), FADE))
 
 
@@ -690,7 +795,7 @@ def phone(x, y, w=230, h=460):
 
 def screen_mobile(lang):
     W, H = 1200, 540
-    s = {"en": ("ON THE PHONE", "Fleet, alerts, tunnels.",
+    s = tr(lang, "screen_mobile", {"en": ("ON THE PHONE", "Fleet, alerts, tunnels.",
                 ["Android first, iOS later. The phone is", "the only device that can scan Keel's", "QR code, and it confirms every action",
                  "with biometrics."],
                 "Fleet", "All good, except api-eu-01", "with disk at 86 %.", ("Fleet", "Alerts", "Tunnels", "Account"),
@@ -701,7 +806,7 @@ def screen_mobile(lang):
                  "biometria."],
                 "Frota", "Tudo bem, exceto api-eu-01", "com o disco a 86 %.", ("Frota", "Alertas", "Túneis", "Conta"),
                 "Emparelhar", "Compara este código com o que", "aparece no Keel e aprova lá.", "À espera do Keel…",
-                "App no telemóvel: separador Frota e código de emparelhamento")}[lang]
+                "App no telemóvel: separador Frota e código de emparelhamento")})
     head = screen_frame(W, H, lang, s[0], s[1], s[2])
     a, b = 500, 830
     sc = [phone(a, 40), phone(b, 40)]
@@ -729,29 +834,35 @@ def screen_mobile(lang):
             f'<animateTransform attributeName="transform" type="rotate" from="0 {b + 48} 410" to="360 {b + 48} 410" dur="1.2s" repeatCount="indefinite"/></circle>'
           + t(b + 62, 414, s[10], 10.5, 600, SOFT))
     sc.append(fade(3, pb))
-    write(f"screen-mobile-{lang}.svg", doc(W, H, f"{s[11]} ({'concept illustration with demo data' if lang == 'en' else 'ilustração de conceito com dados de demonstração'}).",
+    write(f"screen-mobile-{lang}.svg", doc(W, H, f"{s[11]} ({misc(lang, 'concept_alt')}).",
                                            head + "".join(sc) + screen_end(W), FADE))
 
 
 # ───────────────────────── pairing flow ─────────────────────────
 def flow_pairing(lang):
     W, H = 1200, 430
-    s = {"en": ("PAIRING PROTOCOL v1", [
+    s = tr(lang, "flow_pairing", {"en": ("PAIRING PROTOCOL v1", [
         ("server", "Keel", "Offer", ["An admin re-enters password", "and 2FA, picks a role.", "QR: single use, 120 s."]),
         ("phone", "Phone", "Scan and claim", ["Pins Keel's key from the QR,", "sends its own Ed25519", "public key and a nonce."]),
         ("shield", "Phone", "Verify", ["Checks Keel's signature", "over the transcript, then", "shows a 6-digit code."]),
         ("check", "Keel", "Human approval", ["The admin compares the", "code on both screens", "and approves (5 min)."]),
-        ("laptop", "Desktop", "Delegation", ["The desktop shows its QR;", "the paired phone scans it", "and registers its key."])],
-        "There is no manual URL, token or password path. Without the QR code, there is no pairing.",
-        "Pairing flow: offer in Keel, scan and claim on the phone, verify Keel's signature, human approval in Keel, delegation to the desktop."),
+        ("laptop", "Desktop", "Delegate or code", ["The phone delegates it, or", "the desktop pastes a Keel", "code itself (5 min)."])],
+        "There is no manual URL, token or password path. Without a code from Keel, there is no pairing.",
+        "Pairing flow: offer in Keel, scan and claim on the phone, verify Keel's signature, human approval in Keel, delegation to the desktop or a code pasted on it."),
          "pt": ("PROTOCOLO DE EMPARELHAMENTO v1", [
         ("server", "Keel", "Oferta", ["Um admin volta a escrever a", "password e o 2FA, e escolhe", "o papel. QR: uso único, 120 s."]),
         ("phone", "Telemóvel", "Ler e reclamar", ["Fixa a chave do Keel do QR,", "envia a sua chave pública", "Ed25519 e um nonce."]),
         ("shield", "Telemóvel", "Verificar", ["Confere a assinatura do Keel", "sobre a transcrição e mostra", "um código de 6 dígitos."]),
         ("check", "Keel", "Aprovação humana", ["O admin compara o código", "nos dois ecrãs e aprova", "(5 min)."]),
-        ("laptop", "Computador", "Delegação", ["O computador mostra o seu QR;", "o telemóvel emparelhado lê-o", "e regista a chave dele."])],
-        "Não há caminho por URL, token ou password escritos à mão. Sem QR code não há emparelhamento.",
-        "Fluxo de emparelhamento: oferta no Keel, leitura e pedido no telemóvel, verificação da assinatura do Keel, aprovação humana no Keel, delegação ao computador.")}[lang]
+        ("laptop", "Computador", "Delegar ou código", ["O telemóvel delega-o, ou o", "computador cola um código", "do Keel (5 min)."])],
+        "Não há caminho por URL, token ou password escritos à mão. Sem um código do Keel não há emparelhamento.",
+        "Fluxo de emparelhamento: oferta no Keel, leitura e pedido no telemóvel, verificação da assinatura do Keel, aprovação humana no Keel, delegação ao computador ou um código colado nele.")})
+    flow_card(f"flow-pairing-{lang}.svg", s)
+
+
+def flow_card(name, s, icon_foot="lock"):
+    """Five numbered steps with arrows, then one line under them. s = (kicker, steps, foot, alt)."""
+    W, H = 1200, 430
     cw, gap, x0, y0 = 212, 20, 30, 86
     body = ("<defs>" + gold_defs() + f'<clipPath id="frame"><rect width="{W}" height="{H}" rx="20"/></clipPath></defs>'
             + card(W, H, 20, CARD) + '<g clip-path="url(#frame)">'
@@ -773,168 +884,245 @@ def flow_pairing(lang):
                   f'{anim("stroke-opacity", 2.4, [0.25, 1, 0.25], begin=-i * 0.4)}</path></g>')
         body += fade(i, c)
     body += (f'<rect x="32" y="{y0 + 278}" width="{W - 64}" height="1" fill="{EDGE}"/>'
-             + icon("lock", 44, y0 + 306, 0.85) + t(62, y0 + 311, s[2], 13.5, 600, SOFT)
+             + icon(icon_foot, 44, y0 + 306, 0.85) + t(62, y0 + 311, s[2], 13.5, 600, SOFT)
              + f'<rect x="0" y="0" width="{W}" height="1.5" fill="url(#goldH)" opacity=".5">{anim("x", 9, [-W, W])}</rect></g>')
-    write(f"flow-pairing-{lang}.svg", doc(W, H, s[3], body, FADE))
+    write(name, doc(W, H, s[3], body, FADE))
 
 
-# ───────────────────────── architecture (English only: the technical docs are in English) ─────────────────────────
+# ───────────────────────── account flow ─────────────────────────
+FLOW_ACCOUNT = {"en": ('VIGIL ACCOUNT · OPTIONAL', [('key', 'Device', 'Sign in', ['Google, or the X Delta', 'Core account: password', 'and two-step code.']), ('laptop', 'New device', 'Pending', ['A new device waits until', 'a trusted one approves', 'it; it sees nothing yet.']), ('check', 'Both screens', 'Compare 6 digits', ['The same code on both', 'screens; Approve on the', 'trusted device.']), ('lock', 'Account', 'Encrypted list', ['The server list is sealed', 'on your devices; the', 'server cannot read it.']), ('phone', 'Phone', 'Hand-off', ['Admin servers reach the', 'computer through the', 'mailbox, no shared LAN.'])], 'The account never grants access to a server: that still needs a code from Keel and an approval there.', 'Vigil account: sign in with Google or the X Delta Core account, the new device waits, both screens show the same 6 digits and a trusted device approves it, the server list stays encrypted, and the phone hands servers to the computer through the account mailbox.'),
+                "pt": ('CONTA VIGIL · OPCIONAL', [('key', 'Dispositivo', 'Entrar', ['Google, ou a conta X Delta', 'Core: palavra-passe e', 'código de dois passos.']), ('laptop', 'Novo dispositivo', 'Pendente', ['Um dispositivo novo espera', 'até um de confiança o', 'aprovar; ainda não vê nada.']), ('check', 'Os dois ecrãs', 'Comparar código', ['O mesmo código nos dois', 'ecrãs; Aprovar no', 'dispositivo de confiança.']), ('lock', 'Conta', 'Lista cifrada', ['A lista de servidores é', 'cifrada nos teus aparelhos;', 'o servidor não a lê.']), ('phone', 'Telemóvel', 'Entrega', ['Os servidores em que é admin', 'chegam ao computador pela', 'caixa da conta, sem LAN.'])], 'A conta nunca dá acesso a um servidor: isso continua a exigir um código do Keel e uma aprovação lá.', 'Conta Vigil: entrar com Google ou com a conta X Delta Core, o novo dispositivo espera, os dois ecrãs mostram os mesmos 6 dígitos e um dispositivo de confiança aprova, a lista de servidores fica cifrada e o telemóvel entrega servidores ao computador pela caixa da conta.')}
+
+
+def flow_account(lang):
+    """Same layout as the pairing flow: sign-in, pending device, code comparison, encrypted list, hand-off."""
+    s = tr(lang, "flow_account", FLOW_ACCOUNT)
+    flow_card(f"flow-account-{lang}.svg", s, icon_foot="shield")
+
+
+# ───────────────────────── architecture boards ─────────────────────────
+ARCH_EN = {
+    "kicker": "ARCHITECTURE · v1",
+    "device": "ON EACH DEVICE",
+    "shells": [("macOS shell", ["Swift · NSPanel above", "the menu bar (notch)"]),
+               ("Windows shell", ["Win32 tray icon,", "alert balloon"]),
+               ("Android / iOS", ["The Flutter app", "is the whole app"])],
+    "ui_title": "Flutter UI (Dart)",
+    "ui_lines": ["Fleet, server page, pairing wizard, desktop hand-off; the notch and tray get their data from it.",
+                 "One codebase for every platform; native shells host it where the OS needs them."],
+    "core_line": "Shared by every platform. No UI, no platform code.",
+    "core_chips": ["crypto", "pairing", "signed requests", "hand-off", "HTTP client"],
+    "ks_title": "Platform keystore",
+    "ks_lines": ["Keychain (this device only) · Android Keystore · Windows DPAPI.",
+                 "Seals the device's Ed25519 seed; it is used to sign only inside the Rust core."],
+    "server": "ON THE SERVER",
+    "keel_title": "XDC Keel · Vigil module",
+    "keel_lines": ["/api/vigil/pair/*  pairing", "/api/vigil/v1/*  device API", "devices, roles, revocation",
+                   "nonce cache, clock window 60 s", "audit log"],
+    "key_title": "Keel identity key",
+    "key_lines": ["Ed25519; its public key travels", "in the QR code and is pinned"],
+    "set_title": "Settings → Vigil",
+    "set_lines": ["Pairing offers, human approval,", "device list and Revoke"],
+    "v2_title": "Planned for v2",
+    "v2_line": "zero-knowledge relay, push",
+    "signed": "signed",
+    "alt": ("Vigil architecture: on each device, native shells host a Flutter UI that calls a shared Rust core "
+            "(crypto, pairing, signed requests, hand-off) through flutter_rust_bridge, with keys sealed by the platform keystore; "
+            "on the server, the Vigil module of XDC Keel answers signed requests."),
+}
+
+REQ_EN = {
+    "kicker": "SIGNED REQUEST · v1",
+    "msg_label": "signed message (lines joined by \\n)",
+    "body_hash": "hex(SHA-256(body))",
+    "hdr_label": "headers sent with the request",
+    "headers": [("X-Vigil-Device", "device id"), ("X-Vigil-Time", "Unix seconds"),
+                ("X-Vigil-Nonce", "16 random bytes, base64url"), ("X-Vigil-Signature", "base64url")],
+    "rejects": "Keel rejects: clock off by > 60 s, nonce seen in 10 min, revoked device, bad signature.",
+    "alt": ("Signed request: the message XDC-VIGIL-REQ-v1, method, path, time, nonce and the SHA-256 of the body, "
+            "signed with the device's Ed25519 key and sent in four X-Vigil headers."),
+}
+
+
 def box(x, y, w, h, title, lines, col=GOLD, fill=CARD2, title_size=14):
     return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="{fill}" stroke="{col}" stroke-opacity=".38"/>'
             + t(x + 16, y + 26, title, title_size, 800, TXT)
             + "".join(t(x + 16, y + 48 + k * 18, ln, 11.5, 500, SOFT) for k, ln in enumerate(lines)))
 
 
-def arch_overview():
+def arch_overview(lang):
+    s = tr(lang, "arch_overview", {"en": ARCH_EN})
     W, H = 1200, 600
     body = ("<defs>" + gold_defs() + f'<clipPath id="frame"><rect width="{W}" height="{H}" rx="20"/></clipPath></defs>'
             + card(W, H, 20, CARD) + '<g clip-path="url(#frame)">'
-            + t(32, 46, "ARCHITECTURE · v1", 12, 700, GOLD, extra=' letter-spacing="3"'))
+            + t(32, 46, s["kicker"], 12, 700, GOLD, extra=' letter-spacing="3"'))
     # device frame
     body += (f'<rect x="32" y="70" width="740" height="500" rx="16" fill="{BG}" stroke="{EDGE2}" stroke-dasharray="5 5"/>'
-             + t(52, 98, "ON EACH DEVICE", 11, 700, MUTED, extra=' letter-spacing="2"'))
-    shells = [("macOS shell", ["Swift · NSPanel above", "the menu bar (notch)"]),
-              ("Windows shell", ["Tray icon and flyout", "capsule at the top"]),
-              ("Android / iOS", ["Flutter app, widgets,", "biometric prompt"])]
-    for i, (ti, ln) in enumerate(shells):
+             + t(52, 98, s["device"], 11, 700, MUTED, extra=' letter-spacing="2"'))
+    for i, (ti, ln) in enumerate(s["shells"]):
         body += fade(i, box(52 + i * 236, 116, 220, 84, ti, ln, GREEN))
-    body += fade(3, box(52, 220, 700, 90, "Flutter UI (Dart)",
-                        ["Notch drawer, server rings, server page, fleet analysis, phone tabs, pairing wizard.",
-                         "One codebase for every platform; native shells host it where the OS needs them."], GOLD))
+    body += fade(3, box(52, 220, 700, 90, s["ui_title"], s["ui_lines"], GOLD))
     body += (f'<g stroke="{GOLD}" stroke-opacity=".6" stroke-width="1.4"><path d="M402 310v24"/><path d="M397 328l5 6 5-6"/></g>'
              + t(414, 328, "flutter_rust_bridge", 11, 600, GOLD, MONO))
-    core = ["crypto", "pairing", "signed requests", "storage", "HTTP client"]
-    cb = box(52, 344, 700, 120, "vigil-core (Rust)", ["Shared by every platform. No UI, no platform code."], GOLD)
+    cb = box(52, 344, 700, 120, "vigil-core (Rust)", [s["core_line"]], GOLD)
     cx = 68
-    for i, c in enumerate(core):
+    for c in s["core_chips"]:
         w = text_w(c, 12, 0.3) + 26
         cb += (f'<rect x="{n(cx)}" y="404" width="{n(w)}" height="30" rx="15" fill="{GOLD}" fill-opacity=".08" stroke="{GOLD}" stroke-opacity=".35"/>'
                + t(cx + 13, 423.5, c, 12, 700, GOLD_L, MONO))
         cx += w + 10
     body += fade(4, cb)
-    body += fade(5, box(52, 482, 700, 70, "Platform keystore",
-                        ["Keychain (this device only) · Android Keystore (StrongBox or TEE) · Windows DPAPI.",
-                         "Seals the device's Ed25519 seed; it is used in clear only inside the Rust core."], SLATE))
+    body += fade(5, box(52, 482, 700, 70, s["ks_title"], s["ks_lines"], SLATE))
     # server
     body += (f'<rect x="828" y="70" width="340" height="500" rx="16" fill="{BG}" stroke="{EDGE2}" stroke-dasharray="5 5"/>'
-             + t(848, 98, "ON THE SERVER", 11, 700, MUTED, extra=' letter-spacing="2"'))
-    body += fade(6, box(848, 116, 300, 150, "XDC Keel · Vigil module",
-                        ["/api/vigil/pair/*  pairing", "/api/vigil/v1/*  device API", "devices, roles, revocation",
-                         "nonce cache, clock window 60 s", "audit log"], GOLD))
-    body += fade(7, box(848, 286, 300, 84, "Keel identity key", ["Ed25519; its public key travels", "in the QR code and is pinned"], GOLD))
-    body += fade(8, box(848, 390, 300, 84, "Settings → Vigil", ["Pairing offers, human approval,", "device list and Revoke"], GOLD))
+             + t(848, 98, s["server"], 11, 700, MUTED, extra=' letter-spacing="2"'))
+    body += fade(6, box(848, 116, 300, 150, s["keel_title"], s["keel_lines"], GOLD))
+    body += fade(7, box(848, 286, 300, 84, s["key_title"], s["key_lines"], GOLD))
+    body += fade(8, box(848, 390, 300, 84, s["set_title"], s["set_lines"], GOLD))
     body += fade(9, f'<rect x="848" y="494" width="300" height="58" rx="12" stroke="{MUTED}" stroke-opacity=".5" stroke-dasharray="4 4"/>'
-                    + t(864, 518, "Planned for v2", 13, 800, MUTED) + t(864, 538, "zero-knowledge relay, push", 11.5, 500, MUTED))
+                    + t(864, 518, s["v2_title"], 13, 800, MUTED) + t(864, 538, s["v2_line"], 11.5, 500, MUTED))
     # link
     body += (f'<path d="M752 404H848" stroke="{GOLD}" stroke-width="1.6" stroke-dasharray="6 5">{anim("stroke-dashoffset", 1.5, [22, 0])}</path>'
              + f'<path d="M842 399l6 5-6 5" stroke="{GOLD}" stroke-width="1.6"/>'
              + t(800, 392, "HTTPS", 11, 700, GOLD, MONO, ' text-anchor="middle"')
-             + t(800, 424, "signed", 10.5, 600, SOFT, extra=' text-anchor="middle"')
+             + t(800, 424, s["signed"], 10.5, 600, SOFT, extra=' text-anchor="middle"')
              + f'<rect x="0" y="0" width="{W}" height="1.5" fill="url(#goldH)" opacity=".5">{anim("x", 9, [-W, W])}</rect></g>')
-    write("arch-overview.svg", doc(W, H, "Vigil architecture: on each device, native shells host a Flutter UI that calls a shared Rust core "
-                                         "(crypto, pairing, signed requests, storage) through flutter_rust_bridge, with keys wrapped by the platform keystore; "
-                                         "on the server, the Vigil module of XDC Keel answers signed HTTPS requests.", body, FADE))
+    write(f"arch-overview{suffix(lang)}.svg", doc(W, H, s["alt"], body, FADE))
 
 
-def arch_request():
+def arch_request(lang):
+    s = tr(lang, "arch_request", {"en": REQ_EN})
     W, H = 1200, 330
     lines = [("XDC-VIGIL-REQ-v1", GOLD), ("POST", TXT), ("/api/vigil/v1/tunnel", TXT), ("1765139000", SOFT),
-             ("q3Vb0yK1x8…", SOFT), ("hex(SHA-256(body))", MUTED)]
+             ("q3Vb0yK1x8…", SOFT), (s["body_hash"], MUTED)]
     body = ("<defs>" + gold_defs() + f'<clipPath id="frame"><rect width="{W}" height="{H}" rx="20"/></clipPath></defs>'
             + card(W, H, 20, CARD) + '<g clip-path="url(#frame)">'
-            + t(32, 46, "SIGNED REQUEST · v1", 12, 700, GOLD, extra=' letter-spacing="3"'))
-    msg = f'<rect x="32" y="68" width="520" height="232" rx="12" fill="{BG}" stroke="{EDGE2}"/>' + t(50, 94, "signed message (lines joined by \\n)", 11, 600, MUTED)
+            + t(32, 46, s["kicker"], 12, 700, GOLD, extra=' letter-spacing="3"'))
+    msg = f'<rect x="32" y="68" width="520" height="232" rx="12" fill="{BG}" stroke="{EDGE2}"/>' + t(50, 94, s["msg_label"], 11, 600, MUTED)
     for i, (ln, col) in enumerate(lines):
         msg += t(50, 128 + i * 27, ln, 14, 600, col, MONO)
     body += fade(0, msg)
     body += (f'<g stroke="{GOLD}" stroke-width="1.6"><path d="M560 184h70"/><path d="M624 179l6 5-6 5"/></g>'
              + t(595, 172, "Ed25519", 11, 700, GOLD, MONO, ' text-anchor="middle"'))
-    hd = f'<rect x="640" y="68" width="528" height="232" rx="12" fill="{BG}" stroke="{EDGE2}"/>' + t(658, 94, "headers sent with the request", 11, 600, MUTED)
-    for i, (k, v) in enumerate((("X-Vigil-Device", "device id"), ("X-Vigil-Time", "Unix seconds"),
-                                ("X-Vigil-Nonce", "16 random bytes, base64url"), ("X-Vigil-Signature", "base64url"))):
+    hd = f'<rect x="640" y="68" width="528" height="232" rx="12" fill="{BG}" stroke="{EDGE2}"/>' + t(658, 94, s["hdr_label"], 11, 600, MUTED)
+    for i, (k, v) in enumerate(s["headers"]):
         hd += t(658, 132 + i * 34, k, 14, 700, GOLD_L, MONO) + t(840, 132 + i * 34, v, 13, 500, SOFT)
-    hd += t(658, 282, "Keel rejects: clock off by > 60 s, nonce seen in 10 min, revoked device, bad signature.", 11, 600, MUTED)
+    rejects = s["rejects"]
+    if text_w(rejects, 11) > 490:               # wrap at the space nearest the middle so it stays inside the box
+        mid = len(rejects) // 2
+        cut = min((i for i, c in enumerate(rejects) if c == " "), key=lambda i: abs(i - mid))
+        hd += t(658, 266, rejects[:cut], 11, 600, MUTED) + t(658, 284, rejects[cut + 1:], 11, 600, MUTED)
+    else:
+        hd += t(658, 282, rejects, 11, 600, MUTED)
     body += fade(1, hd) + f'<rect x="0" y="0" width="{W}" height="1.5" fill="url(#goldH)" opacity=".5">{anim("x", 9, [-W, W])}</rect></g>'
-    write("arch-request.svg", doc(W, H, "Signed request: the message XDC-VIGIL-REQ-v1, method, path, time, nonce and the SHA-256 of the body, "
-                                        "signed with the device's Ed25519 key and sent in four X-Vigil headers.", body, FADE))
+    write(f"arch-request{suffix(lang)}.svg", doc(W, H, s["alt"], body, FADE))
 
 
-# ───────────────────────── design system boards (English) ─────────────────────────
-def ds_palette():
+# ───────────────────────── design system boards ─────────────────────────
+DS_EN = {
+    "colour": "COLOUR",
+    "groups": [("Surfaces", ["Background", "Surface", "Surface 2", "Line", "Notch"]),
+               ("Text and accent", ["Text", "Text 2", "Gold", "Gold light", "Gold deep"]),
+               ("States", ["Operational", "Warning", "Critical", "Maintenance", "Idle"])],
+    "palette_alt": "Vigil colour tokens: surfaces, text and gold accent, and the five states.",
+    "type": "TYPE",
+    "manrope": "Interface · 800 / 700 / 600 / 400",
+    "fraunces": "Highlight words · italic 500",
+    "mono": "Technical values · 600 / 400",
+    "scale": ["Display", "Title", "Heading", "Body", "Caption", "Kicker"],
+    "type_alt": ("Vigil type: Manrope for the interface, Fraunces italic for highlight words, JetBrains Mono for "
+                 "technical values, and the size scale."),
+    "machines": "MACHINE IMAGES",
+    "devices": ["Laptop", "Mac mini", "Desktop", "Rack server", "VPS", "Board"],
+    "devices_alt": "Machine image library: laptop, Mac mini, desktop, rack server, VPS and board.",
+    "components": "COMPONENTS",
+    "glyphs_title": "Notch glyphs",
+    "glyphs": ["Server", "Site", "No contact", "Maintenance", "Warning", "Critical"],
+    "ring_title": "Server ring",
+    "ring_legend": ["Disk", "Memory", "CPU"],
+    "strip_title": "Notch strip",
+    "buttons_title": "Buttons and status",
+    "buttons": ["Open Keel", "Tunnel…", "Cancel"],
+    "chips": ["Operational", "Warning", "Critical", "Maintenance"],
+    "components_alt": "Vigil components: notch glyphs, the server ring, the notch strip, buttons and status chips.",
+}
+
+
+def ds_palette(lang):
+    s = tr(lang, "ds", {"en": DS_EN})
     W, H = 1200, 380
-    groups = [("Surfaces", [("Background", BG), ("Surface", CARD), ("Surface 2", CARD2), ("Line", EDGE), ("Notch", BLACK)]),
-              ("Text and accent", [("Text", TXT), ("Text 2", MUTED), ("Gold", GOLD), ("Gold light", GOLD_L), ("Gold deep", GOLD_D)]),
-              ("States", [("Operational", GREEN), ("Warning", AMBER), ("Critical", CORAL), ("Maintenance", SLATE), ("Idle", MUTED)])]
-    body = ("<defs>" + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, "COLOUR", 12, 700, GOLD, extra=' letter-spacing="3"'))
-    for gi, (g, sw) in enumerate(groups):
+    values = [[BG, CARD, CARD2, EDGE, BLACK], [TXT, MUTED, GOLD, GOLD_L, GOLD_D], [GREEN, AMBER, CORAL, SLATE, MUTED]]
+    body = ("<defs>" + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, s["colour"], 12, 700, GOLD, extra=' letter-spacing="3"'))
+    for gi, ((g, names), vals) in enumerate(zip(s["groups"], values)):
         y = 74 + gi * 100
         body += t(32, y + 40, g, 14, 800, TXT)
-        for i, (name, hexv) in enumerate(sw):
+        for i, (name, hexv) in enumerate(zip(names, vals)):
             x = 220 + i * 192
             body += fade(gi * 5 + i, f'<rect x="{x}" y="{y + 6}" width="56" height="56" rx="12" fill="{hexv}" stroke="{EDGE2}"/>'
                          + t(x + 68, y + 30, name, 13, 700, TXT) + t(x + 68, y + 50, hexv, 12, 500, MUTED, MONO))
-    write("ds-palette.svg", doc(W, H, "Vigil colour tokens: surfaces, text and gold accent, and the five states.", body, FADE))
+    write(f"ds-palette{suffix(lang)}.svg", doc(W, H, s["palette_alt"], body, FADE))
 
 
-def ds_type():
+def ds_type(lang):
+    s = tr(lang, "ds", {"en": DS_EN})
     W, H = 1200, 300
-    body = ("<defs>" + SHINE + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, "TYPE", 12, 700, GOLD, extra=' letter-spacing="3"')
-            + t(32, 118, "Manrope", 46, 800, extra=' letter-spacing="-1.2"') + t(34, 146, "Interface · 800 / 700 / 600 / 400", 12.5, 500, MUTED)
+    body = ("<defs>" + SHINE + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, s["type"], 12, 700, GOLD, extra=' letter-spacing="3"')
+            + t(32, 118, "Manrope", 46, 800, extra=' letter-spacing="-1.2"') + t(34, 146, s["manrope"], 12.5, 500, MUTED)
             + f'<text x="420" y="118" font-family="{SERIF}" font-style="italic" font-size="50" font-weight="500" fill="url(#shine)">Fraunces</text>'
-            + t(422, 146, "Highlight words · italic 500", 12.5, 500, MUTED)
-            + t(780, 114, "JetBrains Mono", 30, 600, GOLD_L, MONO) + t(782, 146, "Technical values · 600 / 400", 12.5, 500, MUTED)
+            + t(422, 146, s["fraunces"], 12.5, 500, MUTED)
+            + t(780, 114, "JetBrains Mono", 30, 600, GOLD_L, MONO) + t(782, 146, s["mono"], 12.5, 500, MUTED)
             + f'<rect x="32" y="178" width="{W - 64}" height="1" fill="{EDGE}"/>')
-    scale = [("Display", 46), ("Title", 28), ("Heading", 20), ("Body", 14.5), ("Caption", 12), ("Kicker", 11.5)]
+    sizes = [34, 28, 20, 15, 13, 11]
     x = 32
-    for i, (lab, sz) in enumerate(scale):
+    for i, (lab, sz) in enumerate(zip(s["scale"], sizes)):
         body += fade(i, t(x, 240, "Aa", min(sz, 40), 800) + t(x, 270, f"{lab} · {n(sz)}", 11.5, 600, MUTED))
         x += 190
-    write("ds-type.svg", doc(W, H, "Vigil type: Manrope for the interface, Fraunces italic for highlight words, JetBrains Mono for technical values, and the size scale.",
-                             body, FADE, serif=True))
+    write(f"ds-type{suffix(lang)}.svg", doc(W, H, s["type_alt"], body, FADE, serif=True))
 
 
-def ds_devices():
+def ds_devices(lang):
+    s = tr(lang, "ds", {"en": DS_EN})
     W, H = 1200, 250
-    names = [("laptop", "Laptop"), ("mini", "Mac mini"), ("desktop", "Desktop"), ("rack", "Rack server"), ("vps", "VPS"), ("board", "Board")]
-    body = "<defs>" + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, "MACHINE IMAGES", 12, 700, GOLD, extra=' letter-spacing="3"')
-    for i, (k, lab) in enumerate(names):
+    keys = ["laptop", "mini", "desktop", "rack", "vps", "board"]
+    body = "<defs>" + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, s["machines"], 12, 700, GOLD, extra=' letter-spacing="3"')
+    for i, (k, lab) in enumerate(zip(keys, s["devices"])):
         x = 112 + i * 196
         body += fade(i, f'<circle cx="{x}" cy="132" r="56" fill="{CARD2}" stroke="{EDGE}"/>' + device(k, x, 132, 1.5)
                      + t(x, 214, lab, 13.5, 700, TXT, extra=' text-anchor="middle"'))
-    write("ds-devices.svg", doc(W, H, "Machine image library: laptop, Mac mini, desktop, rack server, VPS and board.", body, FADE))
+    write(f"ds-devices{suffix(lang)}.svg", doc(W, H, s["devices_alt"], body, FADE))
 
 
-def ds_components():
+def ds_components(lang):
+    s = tr(lang, "ds", {"en": DS_EN})
     W, H = 1200, 400
-    body = ("<defs>" + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, "COMPONENTS", 12, 700, GOLD, extra=' letter-spacing="3"'))
+    body = ("<defs>" + gold_defs() + "</defs>" + card(W, H, 20, CARD) + t(32, 46, s["components"], 12, 700, GOLD, extra=' letter-spacing="3"'))
     # notch glyphs
-    gl = [("dot", MUTED, "Server"), ("square", MUTED, "Site"), ("hollow", MUTED, "No contact"), ("tiny", SLATE, "Maintenance"),
-          ("dot", AMBER, "Warning"), ("dot", CORAL, "Critical")]
-    body += t(32, 86, "Notch glyphs", 14, 800)
-    for i, (k, c, lab) in enumerate(gl):
+    kinds = [("dot", MUTED), ("square", MUTED), ("hollow", MUTED), ("tiny", SLATE), ("dot", AMBER), ("dot", CORAL)]
+    body += t(32, 86, s["glyphs_title"], 14, 800)
+    for i, ((k, c), lab) in enumerate(zip(kinds, s["glyphs"])):
         x = 40 + i * 92
         body += f'<rect x="{x - 14}" y="102" width="28" height="28" rx="8" fill="{BLACK}"/>' + sym(k, x, 116, c, pulse=(c == CORAL)) + t(x, 150, lab, 11, 600, SOFT, extra=' text-anchor="middle"')
     # ring
-    body += t(620, 86, "Server ring", 14, 800) + ring(690, 160, 52, (52, 41, 18), 5.4, 3.4) + device("rack", 690, 160, 0.78)
+    body += t(620, 86, s["ring_title"], 14, 800) + ring(690, 160, 52, (52, 41, 18), 5.4, 3.4) + device("rack", 690, 160, 0.78)
     body += ring(830, 160, 52, (88, 63, 37), 5.4, 3.4, begin=0.3) + device("vps", 830, 160, 0.78, AMBER)
-    for i, (lab, c) in enumerate((("Disk", GREEN), ("Memory", IVORY), ("CPU", GOLD), ("≥ 85 %", AMBER))):
+    for i, (lab, c) in enumerate(zip(s["ring_legend"] + ["≥ 85 %"], (GREEN, IVORY, GOLD, AMBER))):
         body += f'<circle cx="{920}" cy="{118 + i * 24}" r="5" stroke="{c}" stroke-width="2.4"/>' + t(934, 122 + i * 24, lab, 12, 600, SOFT)
     # notch bar
-    body += t(32, 206, "Notch strip", 14, 800) + notch_bar(300, 222, 260, 32)
+    body += t(32, 206, s["strip_title"], 14, 800) + notch_bar(300, 222, 260, 32)
     # buttons and chips
-    body += t(32, 300, "Buttons and status", 14, 800)
+    body += t(32, 300, s["buttons_title"], 14, 800)
     bx = 32
-    for lab, primary in (("Open Keel", True), ("Tunnel…", False), ("Cancel", False)):
+    for lab, primary in zip(s["buttons"], (True, False, False)):
         w = text_w(lab, 13, 0.2) + 34
         body += (f'<rect x="{n(bx)}" y="318" width="{n(w)}" height="36" rx="18" fill="{GOLD if primary else CARD2}" stroke="{GOLD if primary else EDGE2}"/>'
                  + t(bx + 17, 341, lab, 13, 700, "#14110A" if primary else TXT))
         bx += w + 10
     bx += 20
-    for lab, c in (("Operational", GREEN), ("Warning", AMBER), ("Critical", CORAL), ("Maintenance", SLATE)):
+    for lab, c in zip(s["chips"], (GREEN, AMBER, CORAL, SLATE)):
         cp, w = chip(bx, 326, lab, c)
         body += cp
         bx += w + 8
-    write("ds-components.svg", doc(W, H, "Vigil components: notch glyphs, the server ring, the notch strip, buttons and status chips.", body, FADE))
+    write(f"ds-components{suffix(lang)}.svg", doc(W, H, s["components_alt"], body, FADE))
 
 
 # ───────────────────────── page header and footer ─────────────────────────
@@ -987,6 +1175,7 @@ if __name__ == "__main__":
         button(lang, "pairing", "qr", primary=True)
         button(lang, "screens", "grid")
         button(lang, "security", "shield")
+        download_card(lang)
         for i, (title, kicker) in enumerate(SECTIONS[lang], start=1):
             section(lang, i, title, kicker)
         screen_notch(lang)
@@ -995,13 +1184,14 @@ if __name__ == "__main__":
         screen_fleet(lang)
         screen_mobile(lang)
         flow_pairing(lang)
+        flow_account(lang)
         for key in PAGES[lang]:
             page_header(lang, key)
         footer(lang)
-    arch_overview()
-    arch_request()
-    ds_palette()
-    ds_type()
-    ds_devices()
-    ds_components()
+        arch_overview(lang)
+        arch_request(lang)
+        ds_palette(lang)
+        ds_type(lang)
+        ds_devices(lang)
+        ds_components(lang)
     print(f"OK: {_count['n']} valid SVGs, {_count['kb']:.0f} KB")

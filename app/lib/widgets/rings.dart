@@ -14,11 +14,11 @@ Color healthColor(Health h) => switch (h) {
       Health.unknown => VigilColors.muted,
     };
 
-/// Three concentric rings (outside in: disk, memory, CPU) around the machine image.
+/// Three concentric rings (outside in: disk, memory, CPU) around the machine's photo.
 /// Gold for CPU, ivory for memory, sage for disk; amber from 85 %.
 class ServerRings extends StatelessWidget {
   const ServerRings({super.key, required this.kind, this.cpu, this.memory, this.disk, this.size = 132});
-  final DeviceKind kind;
+  final HardwareKind kind;
   final double? cpu;
   final double? memory;
   final double? disk;
@@ -29,7 +29,8 @@ class ServerRings extends StatelessWidget {
         dimension: size,
         child: CustomPaint(
           painter: _RingsPainter(cpu: cpu, memory: memory, disk: disk),
-          child: Center(child: DeviceImage(kind, width: size * 0.5)),
+          // The innermost ring's inner edge is at 0.30 * size from the centre; leave a small gap.
+          child: Center(child: ServerPhoto(kind, size: size * 0.56)),
         ),
       );
 }
@@ -69,17 +70,109 @@ class _RingsPainter extends CustomPainter {
   bool shouldRepaint(_RingsPainter old) => old.cpu != cpu || old.memory != memory || old.disk != disk;
 }
 
-class StatusDot extends StatelessWidget {
+/// Health mark. Each state has its own shape as well as its colour, so it never depends on colour alone:
+/// ok = filled dot, warn = triangle, critical = diamond (pulsing unless reduced motion), no contact = hollow dot.
+class StatusDot extends StatefulWidget {
   const StatusDot(this.health, {super.key, this.size = 8});
   final Health health;
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: health == Health.unknown
-            ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: VigilColors.muted, width: 1.4))
-            : BoxDecoration(shape: BoxShape.circle, color: healthColor(health)),
-      );
+  State<StatusDot> createState() => _StatusDotState();
+}
+
+class _StatusDotState extends State<StatusDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(StatusDot old) {
+    super.didUpdateWidget(old);
+    _syncPulse();
+  }
+
+  void _syncPulse() {
+    final animate = widget.health == Health.critical && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    if (animate && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (!animate && _pulse.isAnimating) {
+      _pulse
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (widget.health) {
+      Health.ok => 'Tudo bem',
+      Health.warn => 'Atenção',
+      Health.critical => 'Crítico',
+      Health.unknown => 'Sem contacto',
+    };
+    // Shapes are drawn a little larger than the old dot so the triangle and diamond stay legible.
+    final side = widget.size * 1.35;
+    return Semantics(
+      label: label,
+      child: FadeTransition(
+        opacity: Tween<double>(begin: 1, end: 0.45).animate(_pulse),
+        child: CustomPaint(size: Size.square(side), painter: _StatusPainter(widget.health)),
+      ),
+    );
+  }
+}
+
+class _StatusPainter extends CustomPainter {
+  _StatusPainter(this.health);
+  final Health health;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2;
+    final fill = Paint()..color = healthColor(health);
+    switch (health) {
+      case Health.ok:
+        canvas.drawCircle(c, r * 0.72, fill);
+      case Health.warn:
+        canvas.drawPath(
+            Path()
+              ..moveTo(c.dx, c.dy - r)
+              ..lineTo(c.dx + r * 0.95, c.dy + r * 0.8)
+              ..lineTo(c.dx - r * 0.95, c.dy + r * 0.8)
+              ..close(),
+            fill);
+      case Health.critical:
+        canvas.drawPath(
+            Path()
+              ..moveTo(c.dx, c.dy - r)
+              ..lineTo(c.dx + r, c.dy)
+              ..lineTo(c.dx, c.dy + r)
+              ..lineTo(c.dx - r, c.dy)
+              ..close(),
+            fill);
+      case Health.unknown:
+        canvas.drawCircle(
+            c,
+            r * 0.62,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.4
+              ..color = VigilColors.muted);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StatusPainter old) => old.health != health;
 }

@@ -1,13 +1,17 @@
 <p align="right">
 <a href="../../CLA.md"><img src="../assets/v1/lang-en.svg" height="30" alt="English"/></a>
 <img src="../assets/v1/lang-pt-PT-on.svg" height="30" alt="Português (esta página)"/>
+<a href="../pt-BR/CLA.md"><img src="../assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil)"/></a>
+<a href="../es/CLA.md"><img src="../assets/v1/lang-es.svg" height="30" alt="Español"/></a>
+<a href="../fr/CLA.md"><img src="../assets/v1/lang-fr.svg" height="30" alt="Français"/></a>
+<a href="../de/CLA.md"><img src="../assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
 </p>
 
 <img src="../assets/v1/page-cla-pt.svg" width="100%" alt="XDC Vigil · CLA — acordo de contribuição. Assina-se uma vez, no próprio pull request."/>
 
 # Acordo de Licença de Contribuidor (CLA)
 
-Assinas isto quando abres o teu primeiro *pull request*, uma única vez, comentando a frase que o bot mostra.
+Assinas isto uma vez, no teu primeiro *pull request*, com um comentário a dizer que leste e aceitas este CLA.
 
 ## Em linguagem simples
 
@@ -21,9 +25,9 @@ Assinas isto quando abres o teu primeiro *pull request*, uma única vez, comenta
 
 O Vigil é público para todos lerem e usarem, sob uma licença própria (sem modificação, sem revenda). Para manter essa licença, e para a poder mudar no futuro, o autor precisa do direito de usar cada contribuição.
 
-## Texto vinculativo
+## Acordo (texto vinculativo)
 
-O texto que vincula é a versão em inglês em [CLA.md](../../CLA.md). Esta tradução serve só para facilitar a leitura.
+O texto que vincula é a versão em inglês em [CLA.md](../../CLA.md); em caso de diferença, vale essa. Esta tradução serve só para facilitar a leitura.
 
 Ao submeteres uma Contribuição (código, documentação ou recursos) ao Vigil, aceitas que:
 

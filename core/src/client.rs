@@ -173,7 +173,16 @@ impl<T: Transport> KeelClient<T> {
 
     /// Section 2: claims the offer and verifies Keel's identity signature and the SAS.
     pub fn claim(&self, offer: &PairOffer, device: &DeviceKey, name: &str, platform: &str) -> Result<(ClaimSession, ClaimVerified)> {
-        let session = ClaimSession::new(offer, device, name, platform)?;
+        self.send_claim(offer, ClaimSession::new(offer, device, name, platform)?)
+    }
+
+    /// Section 1.1: a desktop claims a desktop offer from the pasted `vigil://pair` code. Everything after
+    /// the claim (signature check, SAS, approval, status polling) is the same as for a phone.
+    pub fn claim_desktop(&self, offer: &PairOffer, device: &DeviceKey, name: &str, platform: &str) -> Result<(ClaimSession, ClaimVerified)> {
+        self.send_claim(offer, ClaimSession::new_desktop(offer, device, name, platform)?)
+    }
+
+    fn send_claim(&self, offer: &PairOffer, session: ClaimSession) -> Result<(ClaimSession, ClaimVerified)> {
         normalize_panel_url(&offer.url, self.allow_loopback_http)?;
         let (url, _) = Self::target(&offer.url, "/api/vigil/pair/claim")?;
         let response = self.exchange(HttpRequest {
@@ -415,7 +424,7 @@ mod tests {
         ServerBinding {
             url: "https://example.test/keel".into(),
             keel_key: keel.public_b64(),
-            server: ServerInfo { id: "ks_1".into(), name: "demo-web-01".into(), url: "https://example.test/keel".into() },
+            server: ServerInfo::new("ks_1", "demo-web-01", "https://example.test/keel"),
             device_id: "vd_0123456789abcdef0123".into(),
             role,
         }

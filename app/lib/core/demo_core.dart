@@ -13,19 +13,20 @@ class DemoCore implements VigilCore {
   @override
   bool get isDemo => true;
 
-  static String _binding(String id, String name, String role) => jsonEncode({
+  /// Same shape the Rust core stores; `hardware` as Keel sends it with the approval.
+  static String _binding(String id, String name, String role, [Map<String, Object?>? hardware]) => jsonEncode({
         'url': 'https://$name.example',
         'keel_key': 'DEMO-KEY-NOT-REAL-${id.toUpperCase()}',
-        'server': {'id': id, 'name': name, 'url': 'https://$name.example'},
+        'server': {'id': id, 'name': name, 'url': 'https://$name.example', if (hardware != null) 'hardware': hardware},
         'device_id': 'demo-device',
         'role': role,
       });
 
   final List<PairedServer> _servers = [
-    PairedServer(bindingJson: _binding('s-demo-1', 'demo-web-01', 'admin'), kind: DeviceKind.rack),
-    PairedServer(bindingJson: _binding('s-demo-2', 'demo-api-eu', 'operator'), kind: DeviceKind.vps),
-    PairedServer(bindingJson: _binding('s-demo-3', 'demo-studio-mini', 'admin'), kind: DeviceKind.mini),
-    PairedServer(bindingJson: _binding('s-demo-4', 'demo-lab-board', 'operator'), kind: DeviceKind.board),
+    PairedServer(bindingJson: _binding('s-demo-1', 'demo-web-01', 'admin', {'kind': 'unknown'})),
+    PairedServer(bindingJson: _binding('s-demo-2', 'demo-api-eu', 'operator', {'kind': 'vps', 'provider': 'hetzner'})),
+    PairedServer(bindingJson: _binding('s-demo-3', 'demo-studio-mini', 'admin', {'kind': 'mac-mini', 'vendor': 'Apple', 'model': 'Mac mini'})),
+    PairedServer(bindingJson: _binding('s-demo-4', 'demo-lab-board', 'operator', {'kind': 'raspberry-pi', 'model': 'Raspberry Pi 4 Model B'})),
   ];
 
   static const _summaries = {
@@ -90,6 +91,7 @@ class DemoCore implements VigilCore {
       sitesPublished: s.up,
       alertsDanger: s.down,
       alertsWarning: s.alerts - s.down,
+      hardware: server.hardware,
     );
   }
 
@@ -155,4 +157,31 @@ class DemoCore implements VigilCore {
 
   @override
   Future<List<PairedServer>> openHandoff(String delegateUri, Uint8List data) async => const [];
+
+  @override
+  Future<ClaimInfo> claimDesktop(String code, {required String deviceName, required String platform}) async {
+    await _delay();
+    return const ClaimInfo(requestId: 'demo-request', sas: '482071', url: 'https://demo-new.example', keelKey: 'DEMO');
+  }
+
+  @override
+  Future<String> delegateToKey(PairedServer server, {required String desktopKey, required String name, required String platform}) async =>
+      server.bindingJson;
+
+  @override
+  Future<Uint8List> sealHandoffBox({required String desktopKey, required String boxKey, required List<String> desktopBindings}) async => Uint8List(0);
+
+  @override
+  Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data) async => const [];
+
+  // Demo mode never downloads or installs anything.
+  @override
+  Future<bool> updatesEnabled() async => false;
+
+  @override
+  Future<UpdateInfo?> checkUpdate({required String currentVersion, required String platform}) async => null;
+
+  @override
+  Future<String> verifyUpdate(UpdateInfo info, {required String currentVersion, required String platform, required String path}) =>
+      throw const VigilException('Atualizações indisponíveis no modo demonstração');
 }

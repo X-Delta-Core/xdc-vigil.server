@@ -60,6 +60,8 @@ ThemeData vigilTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: VigilColors.text,
+        // Flutter's default disabled colour (38 % of text) is about 3.2:1 on the background; muted is 6.59:1.
+        disabledForegroundColor: VigilColors.muted,
         minimumSize: const Size.fromHeight(54),
         side: const BorderSide(color: VigilColors.line2),
         backgroundColor: VigilColors.surface,

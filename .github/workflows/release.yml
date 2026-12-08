@@ -1,0 +1,298 @@
+# XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:959eb547b11cd40a - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+name: Release
+
+# Push a tag vX.Y.Z (equal to `version:` in app/pubspec.yaml and app/lib/version.dart) to build the desktop and
+# Android release assets, sign the update manifest with the release key and publish a GitHub Release.
+#
+# Secrets:
+#   VIGIL_RELEASE_KEY            Ed25519 seed (base64url) from `python scripts/release.py keygen <path>`.
+#                                Its public half must be in RELEASE_KEYS in core/src/update.rs.
+#   ANDROID_KEYSTORE_BASE64      Android release keystore (base64). Every release must use the same key, or
+#   ANDROID_KEYSTORE_PASSWORD    Android refuses to install the update over the installed app.
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+# Variable (optional):
+#   VIGIL_IOS_URL                App Store or TestFlight link shown to iOS users.
+#
+# Optional code signing (used only when the secrets exist; without them the prototype ships unsigned):
+#   WINDOWS_CERT_PFX_BASE64      Authenticode certificate (.pfx, base64) and its password. Signs vigil.exe,
+#   WINDOWS_CERT_PASSWORD        the DLLs, Vigil-Setup-x64.exe and its uninstaller.
+#   APPLE_CERT_P12_BASE64        "Developer ID Application" certificate (.p12, base64) and its password,
+#   APPLE_CERT_PASSWORD          the identity name (e.g. "Developer ID Application: X Delta Core (TEAMID)"),
+#   APPLE_SIGNING_IDENTITY       and, for notarization, an Apple ID with an app-specific password and the
+#   APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD   team id.
+#
+# Published file names are stable (Keel links to releases/latest/download/<name>):
+#   Vigil-Setup-x64.exe, Vigil-macOS.dmg, vigil-android.apk                 first install
+#   vigil-windows-x64.zip, vigil-macos-universal.zip, vigil-android.apk     in-app updates
+#   vigil-update.json, vigil-update.json.sig                                signed list of all of the above
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.29.3'
+  FRB_VERSION: '2.11.1'
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: v
+        name: Tag, pubspec and version.dart agree; a release key is pinned
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pub=$(sed -n 's/^version:[[:space:]]*\([0-9.]*\).*/\1/p' app/pubspec.yaml)
+          dart=$(sed -n "s/.*appVersion = '\([0-9.]*\)'.*/\1/p" app/lib/version.dart)
+          echo "tag=$tag pubspec=$pub version.dart=$dart"
+          test "$tag" = "$pub" && test "$tag" = "$dart"
+          python3 - <<'EOF'
+          import re, sys
+          src = open('core/src/update.rs', encoding='utf-8').read()
+          keys = re.findall(r'"([A-Za-z0-9_-]{43})"', re.search(r'RELEASE_KEYS: &\[&str\] = &\[(.*?)\];', src, re.S).group(1))
+          if not keys:
+              sys.exit('RELEASE_KEYS in core/src/update.rs is empty: the app would refuse this release.')
+          print('pinned release keys:', len(keys))
+          EOF
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
+      - run: flutter pub get
+      - run: flutter_rust_bridge_codegen generate
+      - run: flutter test
+      - run: flutter build windows --release
+      - name: Authenticode certificate (optional)
+        id: cert
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+        run: |
+          if (-not $env:PFX) { Write-Output 'No Authenticode certificate: building an unsigned prototype.'; "sign=false" >> $env:GITHUB_OUTPUT; exit 0 }
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\vigil-sign.pfx", [Convert]::FromBase64String($env:PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          "signtool=$($signtool.FullName)" >> $env:GITHUB_OUTPUT
+          "sign=true" >> $env:GITHUB_OUTPUT
+      - name: Sign the app files (optional)
+        if: steps.cert.outputs.sign == 'true'
+        shell: pwsh
+        env:
+          PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $files = Get-ChildItem build/windows/x64/runner/Release -Recurse -Include *.exe,*.dll | ForEach-Object FullName
+          & "${{ steps.cert.outputs.signtool }}" sign /f "$env:RUNNER_TEMP\vigil-sign.pfx" /p $env:PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 @files
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Update archive
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../vigil-windows-x64.zip
+      - name: Installer (Inno Setup, per user)
+        shell: pwsh
+        env:
+          PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          $isccArgs = @("/DAppVersion=${{ needs.preflight.outputs.version }}", '/DOutputDir=..\..\..', 'windows\installer\vigil.iss')
+          if ('${{ steps.cert.outputs.sign }}' -eq 'true') {
+            # $q and $f are Inno Setup placeholders (quote, file to sign).
+            $cmd = '$q' + '${{ steps.cert.outputs.signtool }}' + '$q sign /f $q' + "$env:RUNNER_TEMP\vigil-sign.pfx" + '$q /p ' + $env:PASSWORD + ' /fd sha256 /tr http://timestamp.digicert.com /td sha256 $f'
+            $isccArgs = @('/DUseSign', "/Svigilsign=$cmd") + $isccArgs
+          }
+          & $iscc @isccArgs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Test-Path ../Vigil-Setup-x64.exe)) { throw 'Vigil-Setup-x64.exe was not produced' }
+      - name: Remove certificate
+        if: always()
+        shell: pwsh
+        run: Remove-Item "$env:RUNNER_TEMP\vigil-sign.pfx" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            vigil-windows-x64.zip
+            Vigil-Setup-x64.exe
+
+  macos:
+    needs: preflight
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
+      - run: flutter pub get
+      - run: flutter_rust_bridge_codegen generate
+      - run: flutter build macos --release
+      - name: Developer ID signing and notarization (optional)
+        env:
+          P12: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          APP=build/macos/Build/Products/Release/vigil.app
+          if [ -z "$P12" ] || [ -z "$IDENTITY" ]; then
+            echo 'No Developer ID certificate: shipping the prototype ad-hoc signed (Gatekeeper asks to confirm).'
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/vigil.keychain-db"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          codesign --force --deep --options runtime --timestamp --entitlements macos/Runner/Release.entitlements -s "$IDENTITY" "$APP"
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
+            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "$APP"
+            echo "NOTARIZE=1" >> "$GITHUB_ENV"
+          fi
+          echo "MAC_SIGNED=1" >> "$GITHUB_ENV"
+      - name: Update archive
+        run: ditto -c -k --keepParent build/macos/Build/Products/Release/vigil.app ../vigil-macos-universal.zip
+      - name: Disk image (app + Applications link)
+        env:
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          STAGE="$RUNNER_TEMP/dmg"
+          rm -rf "$STAGE" && mkdir -p "$STAGE"
+          ditto build/macos/Build/Products/Release/vigil.app "$STAGE/Vigil.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "XDC Vigil" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov ../Vigil-macOS.dmg
+          if [ -n "${MAC_SIGNED:-}" ]; then codesign --force --timestamp -s "$IDENTITY" ../Vigil-macOS.dmg; fi
+          if [ -n "${NOTARIZE:-}" ]; then
+            xcrun notarytool submit ../Vigil-macOS.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple ../Vigil-macOS.dmg
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            vigil-macos-universal.zip
+            Vigil-macOS.dmg
+
+  android:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
+      - run: flutter pub get
+      - run: flutter_rust_bridge_codegen generate
+      - name: Release keystore
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE" || { echo 'ANDROID_KEYSTORE_BASE64 is not set'; exit 1; }
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/vigil-release.jks"
+      - name: Build APK
+        env:
+          VIGIL_ANDROID_KEYSTORE: ${{ runner.temp }}/vigil-release.jks
+          VIGIL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VIGIL_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          VIGIL_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../vigil-android.apk
+          rm -f "$RUNNER_TEMP/vigil-release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: vigil-android.apk
+
+  publish:
+    needs: [preflight, windows, macos, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: python -m pip install --disable-pip-version-check 'cryptography>=42,<47'
+      - name: Sign the update manifest
+        env:
+          VIGIL_RELEASE_KEY: ${{ secrets.VIGIL_RELEASE_KEY }}
+          VIGIL_IOS_URL: ${{ vars.VIGIL_IOS_URL }}
+        run: |
+          python scripts/release.py sign dist --version "${{ needs.preflight.outputs.version }}" ${VIGIL_IOS_URL:+--ios-url "$VIGIL_IOS_URL"}
+      - name: Signature verifies with a key pinned in the app
+        run: |
+          python3 - <<'EOF'
+          import re, subprocess, sys
+          src = open('core/src/update.rs', encoding='utf-8').read()
+          keys = re.findall(r'"([A-Za-z0-9_-]{43})"', re.search(r'RELEASE_KEYS: &\[&str\] = &\[(.*?)\];', src, re.S).group(1))
+          ok = any(subprocess.run([sys.executable, 'scripts/release.py', 'verify', 'dist', '--public-key', k]).returncode == 0 for k in keys)
+          sys.exit(0 if ok else 'The release was not signed by a key pinned in core/src/update.rs')
+          EOF
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "XDC Vigil ${{ needs.preflight.outputs.version }}" --generate-notes

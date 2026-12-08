@@ -115,3 +115,27 @@ fn request_vectors() {
 fn status_body_matches_contract() {
     assert_eq!(PairState::request_body("r-123").unwrap(), br#"{"request":"r-123"}"#.to_vec());
 }
+
+/// tests/vectors/update-v1.json is signed by scripts/release.py (tools/gen_update_vector.py, public test
+/// seed). The Rust updater must accept it, and must refuse it once anything changes.
+#[test]
+fn update_vector_from_release_script() {
+    use vigil_core::update::{evaluate, verify_download, Platform};
+    let v: Value = serde_json::from_str(include_str!("vectors/update-v1.json")).unwrap();
+    let key = KeelKey::from_b64(v["public_key"].as_str().unwrap()).unwrap();
+    let manifest = v["manifest"].as_str().unwrap().as_bytes();
+    let sig = v["signature"].as_str().unwrap();
+    let (m, asset) = evaluate(manifest, sig, &[key], "0.1.0", Platform::WindowsX64).unwrap().unwrap();
+    assert_eq!(m.version, "0.2.0");
+    assert_eq!(asset.unwrap().name, "vigil-windows-x64.zip");
+
+    let path = std::env::temp_dir().join(format!("vigil-update-vector-{}.zip", std::process::id()));
+    std::fs::write(&path, v["asset"].as_str().unwrap()).unwrap();
+    assert!(verify_download(manifest, sig, &[key], "0.1.0", Platform::WindowsX64, &path).is_ok());
+    let _ = std::fs::remove_file(&path);
+
+    let mut changed = manifest.to_vec();
+    let last = changed.len() - 2;
+    changed[last] ^= 1;
+    assert!(evaluate(&changed, sig, &[key], "0.1.0", Platform::WindowsX64).is_err());
+}

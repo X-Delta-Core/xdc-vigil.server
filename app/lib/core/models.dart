@@ -1,11 +1,52 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:2d92ffd610fb6593 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 import 'dart:convert';
 
-/// Illustrations available for a machine (canvas: Device).
-enum DeviceKind { laptop, mini, desktop, rack, vps, board }
+/// Machine type Keel reports in `server.hardware.kind`. The Rust core (core/src/model.rs) has already
+/// normalised it: anything it does not know arrives as `unknown`. Each kind has a photo in assets/servers/.
+enum HardwareKind {
+  macMini('mac-mini'),
+  macStudio('mac-studio'),
+  macPro('mac-pro'),
+  imac('imac'),
+  macbook('macbook'),
+  laptop('laptop'),
+  desktop('desktop'),
+  miniPc('mini-pc'),
+  raspberryPi('raspberry-pi'),
+  nas('nas'),
+  vps('vps'),
+  cloud('cloud'),
+  container('container'),
+  phone('phone'),
+  unknown('unknown');
 
-DeviceKind deviceKindFrom(String? name) =>
-    DeviceKind.values.firstWhere((k) => k.name == name, orElse: () => DeviceKind.rack);
+  const HardwareKind(this.wire);
+  final String wire;
+
+  static HardwareKind parse(Object? v) =>
+      v is String ? values.firstWhere((k) => k.wire == v, orElse: () => unknown) : unknown;
+}
+
+/// `server.hardware` (display only). Older Keel versions omit it: [Hardware.unknown].
+class Hardware {
+  const Hardware({this.kind = HardwareKind.unknown, this.vendor, this.model, this.provider});
+  static const unknown = Hardware();
+
+  final HardwareKind kind;
+  final String? vendor;
+  final String? model;
+  final String? provider;
+
+  bool get isUnknown => kind == HardwareKind.unknown && vendor == null && model == null && provider == null;
+
+  static Hardware parse(Object? v) {
+    final m = _map(v);
+    String? s(Object? x) => x is String && x.isNotEmpty ? x : null;
+    return Hardware(kind: HardwareKind.parse(m['kind']), vendor: s(m['vendor']), model: s(m['model']), provider: s(m['provider']));
+  }
+
+  Map<String, dynamic> toJson() => {'kind': kind.wire, 'vendor': vendor, 'model': model, 'provider': provider};
+}
 
 enum Role { operator, admin }
 
@@ -14,7 +55,7 @@ enum Health { ok, warn, critical, unknown }
 /// A server this device is paired with. `bindingJson` is the exact record from the Rust core and is the
 /// only thing passed back to it; the other fields are read from it for display.
 class PairedServer {
-  PairedServer({required this.bindingJson, this.kind = DeviceKind.rack}) {
+  PairedServer({required this.bindingJson, Hardware? hardware}) {
     final map = jsonDecode(bindingJson) as Map<String, dynamic>;
     final server = map['server'] as Map<String, dynamic>;
     id = server['id'] as String;
@@ -22,25 +63,31 @@ class PairedServer {
     url = map['url'] as String;
     keelKey = map['keel_key'] as String;
     role = (map['role'] as String) == 'admin' ? Role.admin : Role.operator;
+    // Latest known value: from the last summary when stored, otherwise what Keel sent with the approval.
+    this.hardware = hardware ?? Hardware.parse(server['hardware']);
   }
 
   final String bindingJson;
-  DeviceKind kind;
+  late Hardware hardware;
   late final String id;
   late final String name;
   late final String url;
   late final String keelKey;
   late final Role role;
 
+  HardwareKind get kind => hardware.kind;
+
   bool get isAdmin => role == Role.admin;
 
   /// Reached without TLS on a private network (allowed by the contract when the admin chose it).
   bool get plainHttp => url.startsWith('http://');
 
-  Map<String, dynamic> toStorage() => {'binding': bindingJson, 'kind': kind.name};
+  Map<String, dynamic> toStorage() => {'binding': bindingJson, 'hardware': hardware.toJson()};
 
-  static PairedServer fromStorage(Map<String, dynamic> m) =>
-      PairedServer(bindingJson: m['binding'] as String, kind: deviceKindFrom(m['kind'] as String?));
+  static PairedServer fromStorage(Map<String, dynamic> m) => PairedServer(
+        bindingJson: m['binding'] as String,
+        hardware: m['hardware'] is Map<String, dynamic> ? Hardware.parse(m['hardware']) : null,
+      );
 }
 
 double _num(Object? v) => v is num ? v.toDouble() : 0;
@@ -77,8 +124,10 @@ class Summary {
     required this.sitesPublished,
     required this.alertsDanger,
     required this.alertsWarning,
+    this.hardware = Hardware.unknown,
   });
 
+  final Hardware hardware;
   final String name;
   final String version;
   final String os;
@@ -125,6 +174,7 @@ class Summary {
       sitesPublished: _num(sites['published']).toInt(),
       alertsDanger: _num(alerts['danger']).toInt(),
       alertsWarning: _num(alerts['warning']).toInt(),
+      hardware: Hardware.parse(server['hardware']),
     );
   }
 }
@@ -199,8 +249,12 @@ class PairPoll {
 }
 
 class DelegateTarget {
-  const DelegateTarget({required this.name, required this.platform, required this.host});
+  const DelegateTarget({required this.name, required this.platform, required this.host, this.desktopKey = ''});
   final String name;
   final String platform;
   final String host;
+
+  /// The desktop's Keel device key from the QR code (`k`). With the optional account it finds the
+  /// desktop's mailbox (docs/account.md section 8).
+  final String desktopKey;
 }

@@ -2,13 +2,15 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart' show Scrollable;
+import 'package:flutter/material.dart' show Center, MaterialApp, Scrollable, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vigil/app_state.dart';
 import 'package:vigil/core/demo_core.dart';
 import 'package:vigil/core/handoff_transport.dart';
 import 'package:vigil/core/models.dart';
 import 'package:vigil/main.dart';
+import 'package:vigil/widgets/device_image.dart';
+import 'package:vigil/widgets/rings.dart';
 
 void main() {
   group('models', () {
@@ -45,12 +47,53 @@ void main() {
         'device_id': 'd-1',
         'role': 'admin',
       });
-      final p = PairedServer(bindingJson: binding, kind: DeviceKind.vps);
+      final p = PairedServer(bindingJson: binding);
       expect(p.name, 'demo-web-01');
       expect(p.isAdmin, isTrue);
+      // Older Keel: no hardware in the binding.
+      expect(p.kind, HardwareKind.unknown);
+      p.hardware = const Hardware(kind: HardwareKind.vps, provider: 'hetzner');
       final restored = PairedServer.fromStorage(p.toStorage());
-      expect(restored.kind, DeviceKind.vps);
+      expect(restored.kind, HardwareKind.vps);
+      expect(restored.hardware.provider, 'hetzner');
       expect(restored.bindingJson, binding);
+      // Storage written before hardware existed (`kind` of the old illustrations) still loads.
+      expect(PairedServer.fromStorage({'binding': binding, 'kind': 'rack'}).kind, HardwareKind.unknown);
+    });
+
+    test('hardware from the binding and the summary', () {
+      final binding = jsonEncode({
+        'url': 'https://panel.example.test',
+        'keel_key': 'k',
+        'server': {
+          'id': 's-1',
+          'name': 'studio',
+          'url': 'https://panel.example.test',
+          'hardware': {'kind': 'mac-studio', 'vendor': 'Apple', 'model': null, 'provider': null},
+        },
+        'device_id': 'd-1',
+        'role': 'operator',
+      });
+      expect(PairedServer(bindingJson: binding).kind, HardwareKind.macStudio);
+      final s = Summary.parse(jsonEncode({
+        'server': {'hardware': {'kind': 'raspberry-pi', 'model': 'Raspberry Pi 4 Model B'}},
+      }));
+      expect(s.hardware.kind, HardwareKind.raspberryPi);
+      expect(hardwareLine(s.hardware), 'Raspberry Pi · Raspberry Pi 4 Model B');
+      expect(hardwareLine(const Hardware(kind: HardwareKind.vps, provider: 'hetzner')), 'VPS · Hetzner');
+      expect(Summary.parse('{"server":{"hardware":"x"}}').hardware.kind, HardwareKind.unknown);
+      expect(HardwareKind.parse('toaster'), HardwareKind.unknown);
+      expect(HardwareKind.parse(7), HardwareKind.unknown);
+    });
+
+    test('every machine type has a photo', () {
+      for (final k in HardwareKind.values) {
+        final f = File(serverPhotoAsset(k));
+        expect(f.existsSync(), isTrue, reason: k.wire);
+        // Resized: about 1200 px wide, well under 300 KiB.
+        expect(f.lengthSync(), lessThan(300 * 1024), reason: k.wire);
+      }
+      expect(File('assets/servers/CREDITS.md').readAsStringSync(), contains('Unsplash License'));
     });
 
     test('alert list', () {
@@ -79,7 +122,26 @@ void main() {
     expect(isPrivateIPv4(InternetAddress('8.8.8.8')), isFalse);
   });
 
+  testWidgets('critical pulses, other states do not, and reduced motion stops it', (tester) async {
+    Widget dot(Health h) => MaterialApp(home: Center(child: StatusDot(h)));
+    await tester.pumpWidget(dot(Health.ok));
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpWidget(dot(Health.critical));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.hasRunningAnimations, isTrue);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(dot(Health.warn));
+    await tester.pumpWidget(dot(Health.critical));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(find.bySemanticsLabel('Crítico'), findsOneWidget);
+  });
+
   testWidgets('demo mode shows the banner and the fake fleet', (tester) async {
+    // The demo fleet has a critical server whose mark pulses forever; reduced motion lets pumpAndSettle settle.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final state = AppState(DemoCore());
     await tester.pumpWidget(VigilApp(state: state));
     await tester.pumpAndSettle();

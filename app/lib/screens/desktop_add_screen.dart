@@ -6,9 +6,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../account/account_service.dart';
 import '../app_state.dart';
 import '../core/handoff_transport.dart';
 import '../theme.dart';
+import 'desktop_code_screen.dart';
 
 /// Desktop add flow: this computer shows a QR code with its own device key; a paired phone scans it,
 /// registers the key on the chosen servers (`POST /api/vigil/v1/devices`) and hands the result back here.
@@ -25,6 +27,9 @@ class _DesktopAddScreenState extends State<DesktopAddScreen> {
   int _added = 0;
   HandoffListener? _listener;
   Timer? _expiry;
+  Timer? _mailbox;
+  Future<bool> Function(Uint8List)? _handler;
+  AccountService? _account;
 
   @override
   void initState() {
@@ -35,6 +40,8 @@ class _DesktopAddScreenState extends State<DesktopAddScreen> {
   @override
   void dispose() {
     _expiry?.cancel();
+    _mailbox?.cancel();
+    if (_handler != null) _account?.removeMailHandler(_handler!);
     _listener?.close();
     super.dispose();
   }
@@ -52,13 +59,19 @@ class _DesktopAddScreenState extends State<DesktopAddScreen> {
       return;
     }
     try {
-      final address = await lanAddress();
+      final account = state.account;
+      _account = account;
+      final viaAccount = account != null && account.phase == AccountPhase.trusted;
+      // Without a LAN the hand-off can still arrive through the account mailbox; the QR code then names a
+      // loopback listener that nobody else can reach (contract 6.1 allows loopback).
+      final address = await lanAddress() ?? (viaAccount ? InternetAddress.loopbackIPv4 : null);
       if (address == null) {
-        setState(() => _error = 'Este computador não está numa rede local. Ligue-o à mesma rede do telemóvel.');
+        setState(() => _error = 'Este computador não está numa rede local. Ligue-o à mesma rede do telemóvel, ou inicie sessão na conta Vigil nos dois.');
         return;
       }
       late final String uri;
-      final listener = await HandoffListener.start(address, (Uint8List data) async {
+      Future<bool> accept(Uint8List data) async {
+        if (_added > 0) return false;
         try {
           final servers = await state.core.openHandoff(uri, data);
           await state.addServers(servers);
@@ -67,11 +80,28 @@ class _DesktopAddScreenState extends State<DesktopAddScreen> {
         } catch (_) {
           return false;
         }
-      });
+      }
+
+      final listener = await HandoffListener.start(address, accept);
       uri = await state.core.delegateOfferUri(name: _computerName(), platform: platformName, host: listener.host);
       _listener = listener;
+      if (viaAccount) {
+        // Contract 6.1 crypto is unchanged: the mailbox only carries the sealed bytes, which only the phone
+        // that read this screen can produce. Anything that does not open is passed on or dropped.
+        _handler = (data) async {
+          final ok = await accept(data);
+          if (ok) {
+            _mailbox?.cancel();
+            await listener.close();
+          }
+          return ok;
+        };
+        account.addMailHandler(_handler!);
+        _mailbox = Timer.periodic(const Duration(seconds: 3), (_) => account.pollMailbox());
+      }
       _expiry = Timer(const Duration(minutes: 5), () {
         listener.close();
+        _mailbox?.cancel();
         if (mounted && _added == 0) setState(() => _error = 'O código expirou. Volte a abrir este ecrã para gerar outro.');
       });
       if (mounted) setState(() => _uri = uri);
@@ -101,7 +131,7 @@ class _DesktopAddScreenState extends State<DesktopAddScreen> {
         const SizedBox(height: 8),
         const Headline('Leia este código com o telemóvel'),
         const SizedBox(height: 8),
-        const Muted('No Vigil do telemóvel, abra Frota › Adicionar computador e escolha os servidores. O telemóvel tem de ser Administrador nesses servidores e estar na mesma rede.'),
+        const Muted('No Vigil do telemóvel, abra Frota › Adicionar computador e escolha os servidores. O telemóvel tem de ser Administrador nesses servidores e estar na mesma rede, ou os dois dispositivos na mesma conta Vigil.'),
         const SizedBox(height: 22),
         Expanded(
           child: Center(
@@ -118,7 +148,12 @@ class _DesktopAddScreenState extends State<DesktopAddScreen> {
         ),
         const InfoPanel(
           icon: Icons.shield_outlined,
-          text: 'O código é de uso único, expira em 5 minutos e só funciona nesta rede. A chave deste computador fica no cofre do sistema.',
+          text: 'O código é de uso único e expira em 5 minutos. Só o telemóvel que o ler consegue cifrar a entrega, mesmo quando passa pela conta. A chave deste computador fica no cofre do sistema.',
+        ),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const DesktopCodeScreen())),
+          child: const Text('Sem telemóvel? Adicionar com código do Keel'),
         ),
         if (AppScope.read(context).core.isDemo) ...[
           const SizedBox(height: 16),

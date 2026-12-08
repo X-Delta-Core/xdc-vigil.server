@@ -1,11 +1,15 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:26e3fb0a2cc24e80 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
+import 'account/account_service.dart';
+import 'account/auto_delegate.dart';
 import 'core/models.dart';
 import 'core/vigil_core.dart';
 import 'platform/native_bridge.dart';
+import 'update/updater.dart';
 
 bool get isPhone => Platform.isAndroid || Platform.isIOS;
 
@@ -21,10 +25,52 @@ String get platformName => Platform.isAndroid
 
 /// App-wide state: the core in use and the paired servers.
 class AppState extends ChangeNotifier {
-  AppState(this.core);
+  AppState(this.core) : updater = Updater(core);
 
   final VigilCore core;
+  final Updater updater;
+
+  /// The optional Vigil account (null in demo mode). The app works fully without it.
+  AccountService? account;
   List<PairedServer> servers = [];
+
+  /// Phone only: hands servers to the account's computers (docs/account.md section 8.2).
+  AutoDelegator? delegator;
+  Timer? _accountTimer;
+
+  void attachAccount(AccountService service, AccountStore store) {
+    account = service;
+    service.addListener(notifyListeners);
+    if (isPhone) {
+      final d = AutoDelegator(core: core, account: service, servers: () => servers, store: store);
+      d.addListener(notifyListeners);
+      delegator = d;
+      service.afterSync = d.run;
+      // While the app is open: sync now and then, which also delegates to newly approved computers.
+      _accountTimer = Timer.periodic(const Duration(minutes: 1), (_) => service.syncNow());
+    } else {
+      // Computers receive servers from the phone through the mailbox, with no network in common and no QR code.
+      service.boxReceiver = (data) async {
+        final secret = service.boxSecret;
+        if (secret == null) return false;
+        try {
+          final received = await core.openHandoffBox(secret, data);
+          if (received.isEmpty) return false;
+          await addServers(received);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      };
+      _accountTimer = Timer.periodic(const Duration(seconds: 10), (_) => service.pollMailbox());
+    }
+  }
+
+  @override
+  void dispose() {
+    _accountTimer?.cancel();
+    super.dispose();
+  }
   final Map<String, Summary> summaries = {};
   final Map<String, String> errors = {};
 
@@ -35,18 +81,25 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    var hardwareChanged = false;
     await Future.wait([
       for (final s in servers)
         core.summary(s).then((v) {
           summaries[s.id] = v;
           errors.remove(s.id);
+          // Keel reports the machine type with every summary; keep the latest so the photo is right offline.
+          if (!v.hardware.isUnknown && v.hardware.toJson().toString() != s.hardware.toJson().toString()) {
+            s.hardware = v.hardware;
+            hardwareChanged = true;
+          }
         }).catchError((Object e) {
           errors[s.id] = e.toString();
         }),
     ]);
     notifyListeners();
+    if (hardwareChanged) await core.saveServers(servers);
     if (!isPhone && !core.isDemo) {
-      await NativeBridge.update([for (final s in servers) (name: s.name, health: healthOf(s))], fleetSentence());
+      await NativeBridge.update([for (final s in servers) (name: s.name, health: healthOf(s), kind: s.kind)], fleetSentence());
     }
   }
 
@@ -56,13 +109,8 @@ class AppState extends ChangeNotifier {
     servers = [...servers.where((s) => !ids.contains(s.id)), ...added];
     await core.saveServers(servers);
     notifyListeners();
+    account?.syncSoon();
     await refresh();
-  }
-
-  Future<void> setKind(PairedServer server, DeviceKind kind) async {
-    server.kind = kind;
-    await core.saveServers(servers);
-    notifyListeners();
   }
 
   Future<void> remove(PairedServer server) async {
@@ -70,6 +118,7 @@ class AppState extends ChangeNotifier {
     summaries.remove(server.id);
     await core.saveServers(servers);
     notifyListeners();
+    account?.syncSoon();
   }
 
   Health healthOf(PairedServer s) =>

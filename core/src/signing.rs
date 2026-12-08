@@ -18,6 +18,12 @@ pub const H_SIGNATURE: &str = "X-Vigil-Signature";
 const METHODS: [&str; 4] = ["GET", "POST", "PUT", "DELETE"];
 
 pub fn message(method: &str, path: &str, time: i64, nonce_b64: &str, body: &[u8]) -> Result<String> {
+    labeled_message(REQ_LABEL, method, path, time, nonce_b64, body)
+}
+
+/// The same message format under another label (the Vigil account uses `XDC-VIGIL-ACCOUNT-v1`), so a
+/// signature made for one service can never be replayed to the other.
+pub fn labeled_message(label: &str, method: &str, path: &str, time: i64, nonce_b64: &str, body: &[u8]) -> Result<String> {
     if !METHODS.contains(&method) {
         return Err(Error::InvalidInput("method"));
     }
@@ -28,7 +34,7 @@ pub fn message(method: &str, path: &str, time: i64, nonce_b64: &str, body: &[u8]
         return Err(Error::InvalidInput("nonce"));
     }
     let body_hash = hex::encode(Sha256::digest(body));
-    Ok(format!("{REQ_LABEL}\n{method}\n{path}\n{time}\n{nonce_b64}\n{body_hash}"))
+    Ok(format!("{label}\n{method}\n{path}\n{time}\n{nonce_b64}\n{body_hash}"))
 }
 
 /// The four headers of a signed request.
@@ -48,11 +54,17 @@ impl SignedHeaders {
 
 /// Signs one request. `device_header` is the device id, or the device public key for `pair/status`.
 pub fn sign_request(key: &DeviceKey, device_header: &str, method: &str, path: &str, time: i64, nonce: &[u8; 16], body: &[u8]) -> Result<SignedHeaders> {
+    sign_labeled(REQ_LABEL, key, device_header, method, path, time, nonce, body)
+}
+
+/// [`sign_request`] under another label.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_labeled(label: &str, key: &DeviceKey, device_header: &str, method: &str, path: &str, time: i64, nonce: &[u8; 16], body: &[u8]) -> Result<SignedHeaders> {
     if device_header.is_empty() || device_header.len() > 128 || !device_header.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(Error::InvalidInput("device header"));
     }
     let nonce_b64 = b64::encode(nonce);
-    let msg = message(method, path, time, &nonce_b64, body)?;
+    let msg = labeled_message(label, method, path, time, &nonce_b64, body)?;
     Ok(SignedHeaders {
         device: device_header.to_owned(),
         time: time.to_string(),

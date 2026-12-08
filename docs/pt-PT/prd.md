@@ -1,0 +1,306 @@
+<p align="right">
+<a href="../prd.md"><img src="../assets/v1/lang-en.svg" height="30" alt="English"/></a>
+<img src="../assets/v1/lang-pt-PT-on.svg" height="30" alt="Português (esta página)"/>
+<a href="../pt-BR/prd.md"><img src="../assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil)"/></a>
+<a href="../es/prd.md"><img src="../assets/v1/lang-es.svg" height="30" alt="Español"/></a>
+<a href="../fr/prd.md"><img src="../assets/v1/lang-fr.svg" height="30" alt="Français"/></a>
+<a href="../de/prd.md"><img src="../assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
+</p>
+
+<img src="../assets/v1/page-prd-pt.svg" width="100%" alt="XDC Vigil · Requisitos de produto — o que o Vigil tem de fazer. Problema, utilizadores, objetivos, funcionalidades e marcos."/>
+
+# Vigil · Requisitos de produto
+
+| | |
+|---|---|
+| **Produto** | Vigil (XDC Vigil), da X Delta Core |
+| **Companheiro de** | [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server), o painel de gestão instalado em cada servidor Linux |
+| **Estado** | Em desenvolvimento · versão 0.1.0, por lançar |
+| **Fontes** | Especificação funcional e técnica do Vigil v2.2 (interna); [protocolo de emparelhamento v1](https://github.com/X-Delta-Core/xdc-keel.server/blob/main/docs/vigil-pairing.md) (em inglês; faz fé para o emparelhamento e a API de dispositivos) |
+| **Relacionados** | [Arquitetura](architecture.md) · [Conta Vigil](account.md) · [Design system](design-system.md) |
+
+Quando este documento e o protocolo de emparelhamento não coincidem, vale o protocolo: é o contrato que os dois repositórios implementam. Os itens marcados **v1** estão cobertos hoje por esse contrato; os itens marcados **precisa do protocolo v2** são requisitos de produto que o contrato ainda não suporta.
+
+## 1. Problema
+
+Para saber se um servidor está bem, o dono tem de abrir o browser, chegar ao painel Keel (muitas vezes por um túnel SSH) e iniciar sessão. Nada o avisa de imediato quando algo falha, e não há forma segura de agir sobre um servidor quando está longe do computador.
+
+## 2. Utilizadores
+
+| Quem | O que precisa do Vigil |
+|---|---|
+| Programadores com um ou poucos servidores | Ver num relance que a produção está bem; abrir o Keel depressa quando não está |
+| Agências que gerem servidores de clientes | Muitos servidores numa só vista, agrupados por cliente; saber qual precisa de atenção primeiro |
+| Equipas de TI | Alertas que chegam à pessoa certa, e ações que ficam auditadas no Keel |
+| Clientes da X Delta Core com contrato de manutenção | Uma vista simples e de confiança dos servidores que a X Delta Core gere para eles |
+
+Todos os utilizadores já usam o **XDC Keel** nos servidores que querem vigiar. Os computadores sem Keel ficam cobertos mais tarde pelo agente Vigil (secção 5.3).
+
+## 3. Objetivos e não-objetivos
+
+### Objetivos
+1. **Responder a "está tudo bem?" num relance**, no computador e no telemóvel.
+2. **Avisar o utilizador quando algo falha**, sem ele ter de ir ver.
+3. **Deixá-lo agir depressa e em segurança**: abrir o Keel, abrir um túnel, reiniciar um serviço, sempre confirmado no dispositivo e auditado no Keel.
+4. **Tornar impossível adicionar um servidor por engano ou por um atacante**: só com um código mostrado no Keel desse mesmo servidor (um QR code para um telemóvel, ou texto colado para um computador), com password, 2FA e uma aprovação humana.
+
+### Não-objetivos
+- **Não é um painel web nem um serviço na nuvem.** Os dados dos servidores vão do servidor para os dispositivos do utilizador. A X Delta Core não os guarda.
+- **Não substitui o Keel.** O Keel continua a ser o painel completo; o Vigil abre-o quando é preciso.
+- **Nenhuma forma manual de adicionar um servidor.** Nenhum campo de endereço, nenhuma introdução de token, nenhuma password partilhada, nunca.
+- **Nenhuma configuração do servidor a partir do Vigil.** Definições, deploys, domínios e cópias de segurança ficam no Keel.
+
+## 4. Princípios
+
+1. **Segurança primeiro.** A segurança é a arquitetura, não uma funcionalidade. Quando um requisito entra em conflito com a segurança, ganha a segurança e o requisito muda.
+2. **Nenhuma porta nova no servidor.** O Vigil nunca pede ao servidor para abrir uma porta para ele.
+3. **Confiança só a partir do Keel, à frente de uma pessoa.** Um código mostrado dentro do Keel, password, 2FA, e um administrador que aprova o dispositivo. A conta Vigil opcional nunca dá acesso a um servidor.
+4. **As chaves ficam no dispositivo.** Cada dispositivo tem o seu par de chaves, protegido pelo cofre de chaves da plataforma. O Keel guarda só chaves públicas.
+5. **Nada muda sem confirmação.** Cada ação é confirmada no dispositivo, executada pelo Keel e registada no registo de auditoria do Keel.
+6. **Calmo por omissão.** Cinzento quando está tudo bem. Nada pisca sem motivo.
+
+## 5. Funcionalidades por plataforma
+
+### 5.1 Computador: macOS e Windows
+
+O computador responde à pergunta principal a partir do notch da câmara, em três níveis de detalhe.
+
+| Nível | O que o utilizador vê |
+|---|---|
+| **1 · Notch fechado** | Uma faixa preta prolonga o notch para os dois lados. À esquerda: um símbolo por cada coisa vigiada (ponto = servidor, quadrado pequeno = site publicado, ponto oco = sem contacto, ponto muito pequeno = manutenção). À direita: túneis abertos com o tempo restante, e o anel de disponibilidade da frota. Cinzento quando está tudo bem, âmbar para um aviso, coral para crítico |
+| **2 · Passar o rato** | Desce uma legenda com cada símbolo, o seu nome e o seu estado numa linha ("admin.example.com · certificado expira em 6 d"). Rodapé: "Clica para abrir · clique direito para Definições" |
+| **3 · Clique: a gaveta da frota** | Cabeçalho com um resumo numa linha e um seletor Completo / Leve; cada máquina como três anéis concêntricos (disco, memória, CPU) à volta da sua fotografia, a que precisa de atenção maior e ao centro; um espaço tracejado para emparelhar outra; no modo Completo, uma faixa de indicadores, cartões para o alerta principal, o túnel ativo e a atividade mais recente; uma barra de pesquisa e comandos (`Ctrl+Alt+V` / `⌃⌥V`); a legenda dos anéis |
+
+Comportamento dos estados na faixa:
+
+| Estado | Comportamento |
+|---|---|
+| Tudo bem | Só símbolos cinzentos |
+| Aviso (disco, memória, certificado a expirar) | O símbolo fica âmbar e a faixa mostra o motivo durante 4 s |
+| Crítico (serviço parado, site em baixo) | Coral, a pulsar, e uma mensagem que fica até ser vista; também enviada para o telemóvel |
+| Sem contacto | Símbolo oco e o tempo desde o último contacto |
+
+**Fotografias das máquinas.** Cada máquina tem uma fotografia do seu tipo para ser reconhecida num relance: Mac mini, Mac Studio, Mac Pro, iMac, MacBook, portátil, computador de secretária, mini PC, Raspberry Pi, NAS, VPS, nuvem, contentor, telemóvel, ou um servidor genérico quando o tipo é desconhecido. O Keel deteta o tipo (`server.hardware.kind`) e um administrador pode corrigi-lo no Keel; o Vigil segue o que o Keel indica e não tem escolha própria. As fotografias vêm com a app; nenhuma fotografia das máquinas do próprio utilizador é tirada ou enviada.
+
+**Página do servidor** (dentro da gaveta, com "‹ Frota" para voltar): anéis e fotografia, nome, estado, modelo e sistema, tipo de ligação, tempo ligado e temperatura; ações principais **Abrir Keel**, **Túnel…** e **Terminal** (administrador); separadores:
+
+| Separador | Conteúdo |
+|---|---|
+| Desempenho | Gráficos de CPU, memória e rede (24 h) e uma tabela do sistema |
+| Discos | Cada volume com espaço usado e livre, uma previsão de quando enche ao ritmo atual, taxas de leitura e escrita, saúde SMART |
+| Acessos | Resumo de hoje e os acessos mais recentes: sessões do Keel, ações feitas a partir do Vigil, SSH por chave, tentativas recusadas com o IP de origem e o bloqueio aplicado |
+| Serviços | Serviços systemd e contentores Docker com estado, memória, tempo ligado e *Reiniciar* |
+| Ações | Grelha de ações rápidas (secção 8) |
+
+As confirmações aparecem na própria gaveta ("Reiniciar o nginx em prod-web-01? Fica no registo de auditoria do Keel."), e depois o resultado.
+
+**Janela principal** para tarefas mais longas, que abre em **Análise** com um período de 24 h, 7 d ou 30 d: indicadores (disponibilidade, média e pico de CPU, tráfego, acessos bloqueados, alertas abertos), uma tabela comparativa de todas as máquinas, tendências de CPU das máquinas mais ocupadas, uma previsão de disco ordenada pela que enche primeiro, acessos por dia e os IPs com mais tentativas, alertas abertos e túneis em uso, e um relatório PDF do período. O histórico é guardado cifrado no dispositivo; nenhum servidor da X Delta Core o guarda.
+
+**Outras superfícies no computador:**
+- **Painel na barra de menus (macOS):** a frota numa frase, um anel pequeno por servidor, uma lista "Precisa de ti" e atalhos.
+- **Windows e Macs sem notch:** a mesma fila de símbolos numa cápsula preta centrada no topo do ecrã, com a mesma legenda e a mesma gaveta. No Windows, também um ícone e um painel na área de notificação. Atalho `Ctrl+Alt+V`.
+- **Definições:** servidores, alertas e limiares, aparência (cor de destaque, densidade, métricas dos anéis, o que o notch fechado mostra: todos os sinais, só alertas, ou nada), abrir ao passar o rato, som e atalho global, sempre com "repor predefinições".
+- **Primeira utilização:** explica o emparelhamento por QR code, pede as permissões necessárias (notificações; a câmara só onde é usada uma câmara) e deixa o utilizador escolher Completo ou Leve.
+- **Modo de demonstração** com dados fictícios, para apresentações e capturas de ecrã públicas sem expor servidores reais.
+
+### 5.2 Telemóvel: Android primeiro, iOS depois
+
+O iOS precisa da versão 15.5 ou mais recente.
+
+| Separador | Conteúdo |
+|---|---|
+| **Frota** | A frota numa frase, o servidor que precisa de atenção em anéis grandes, os outros em anéis pequenos, os indicadores principais. Puxar para atualizar |
+| **Alertas** | Lista cronológica com *Tomar conhecimento*, *Silenciar* e *Abrir servidor* |
+| **Túneis** | Túneis ativos e um atalho para abrir o Keel |
+| **Conta** | Dispositivos, segurança, notificações, aparência |
+
+**Detalhe do servidor:** CPU, memória, disco, rede e carga em direto com gráficos de 1 h, 24 h e 7 d; serviços systemd e contentores Docker; sites publicados, certificados HTTPS e dias até expirarem; última cópia de segurança; ações rápidas; **Abrir Keel**.
+
+**Extras da plataforma:** widgets no ecrã principal (só leitura: estado e número de alertas); bloqueio da app com biometria ou PIN; notificações push sem dados sensíveis no texto por omissão (**precisa do protocolo v2**).
+
+O telemóvel é o dispositivo que lê o QR code do Keel e que delega servidores nos computadores do utilizador (secção 6.3). Um computador sem telemóvel pode emparelhar diretamente com um código colado a partir do Keel (secção 6.3).
+
+### 5.3 Agente Vigil: Macs e PCs sem Keel (previsto)
+
+Um agente leve, assinado e notarizado (`.pkg` no macOS, `.msi` no Windows) para computadores de trabalho. Emparelha da mesma forma (o agente mostra um QR code de uso único), envia só métricas (CPU, GPU, memória, temperatura, discos, dispositivos ligados, apps que mais consomem) e permite uma lista curta e fixa de ações seguras com pré-visualização e confirmação (limpar caches que se reconstroem sozinhas, esvaziar o lixo, ejetar um disco, reiniciar uma app). Sem túneis, sem terminal, sem acesso a ficheiros. O seu protocolo ainda não está definido.
+
+## 6. Emparelhamento
+
+### 6.1 Requisitos (v1)
+
+| # | Requisito |
+|---|---|
+| P1 | Um servidor é adicionado **só com um código mostrado no Keel desse mesmo servidor**: lido como QR code por um telemóvel, ou colado como texto num computador sem telemóvel (secção 1.1 do contrato). Não há campo para endereço, IP, token ou password, nem outro caminho |
+| P2 | O Keel só mostra o código a um administrador com sessão iniciada que acabou de voltar a escrever a password e o código 2FA, e que escolheu o papel do dispositivo. O Keel recusa criar uma oferta enquanto o 2FA estiver desativado nessa conta |
+| P3 | O código é de **uso único** e válido durante **120 segundos** (um código para um computador: **5 minutos**). Leva o endereço do painel, o token e a **chave pública de identidade do Keel** |
+| P4 | O dispositivo **fixa a chave do Keel a partir do código** antes de qualquer tráfego de rede e verifica a assinatura do Keel sobre a transcrição do emparelhamento. Uma diferença para o emparelhamento, sem forma de continuar |
+| P5 | O dispositivo cria o seu próprio par de chaves **Ed25519**; a chave privada é protegida pelo cofre de chaves da plataforma e nunca sai do dispositivo |
+| P6 | Os dois ecrãs mostram o mesmo **código de 6 dígitos**. O emparelhamento só termina depois de o administrador o comparar e clicar em **Aprovar** no Keel. Os pedidos não aprovados expiram ao fim de **5 minutos** |
+| P7 | O Keel guarda a chave pública do dispositivo, o nome, a plataforma e o papel, a conta que o emparelhou, o telemóvel que o delegou (no caso de um computador), o endereço do painel e quando e a partir de que IP foi visto pela última vez. Nunca uma chave privada |
+| P8 | Cada pedido seguinte é **assinado**, limitado no tempo e de uso único (secção 10) |
+
+### 6.2 O que o utilizador faz
+
+1. No Keel: **Definições → Vigil → Emparelhar**, password e 2FA, escolher o papel. Aparece um QR code.
+2. No telemóvel: **Frota → Emparelhar**, ler o código.
+3. O telemóvel mostra um código de 6 dígitos. No Keel, o administrador confirma que coincide e aprova.
+4. O servidor aparece na frota do telemóvel.
+
+Objetivo: do QR code ao primeiro gráfico em **menos de 60 segundos** (secção 12).
+
+### 6.3 Computador: por delegação ou por código
+
+**Por delegação.** O computador mostra o seu próprio QR code com a sua chave pública; o telemóvel emparelhado lê-o e regista o computador no Keel (`POST /api/vigil/v1/devices`, papel de administrador). O computador recebe depois a ligação ao servidor a partir do telemóvel, na rede local, selada com um segredo mostrado só no ecrã do computador, e faz o seu primeiro pedido assinado a esse servidor. O Keel assina cada delegação, por isso o computador só aceita servidores que o próprio Keel autorizou para a sua chave (secção 6.1 do contrato). O telemóvel e o computador têm de estar na mesma rede local, a menos que estejam os dois na mesma conta Vigil: nesse caso a entrega selada passa pela caixa de correio da conta (secção 6.5). O Keel aceita no máximo 5 computadores por telemóvel.
+
+**Por código («Adicionar com código»).** Para quem não tem telemóvel. No Keel, o administrador escolhe um código para um computador (password e 2FA como sempre) e copia-o; é válido durante **5 minutos** e de uso único, e é um segredo durante esse tempo. O computador cola-o, fixa a chave do Keel a partir dele, faz o pedido como computador e mostra o código de 6 dígitos; o administrador aprova-o no Keel. Um computador emparelhado assim é um dispositivo de primeiro nível: não pode delegar servidores noutros dispositivos.
+
+Revogar um telemóvel no Keel revoga também todos os computadores que ele delegou.
+
+### 6.4 Perder um dispositivo
+
+O utilizador revoga-o em **Definições → Vigil** no Keel (ou a partir de outro dispositivo emparelhado, **precisa do protocolo v2**). A sua chave deixa de ser aceite de imediato. Um dispositivo também se pode desemparelhar de um servidor (`DELETE /api/vigil/v1/devices/self`), e depois apaga a ligação a esse servidor. A chave do dispositivo é partilhada por todos os servidores com que o dispositivo está emparelhado, por isso fica até os dados da app serem apagados.
+
+### 6.5 Conta Vigil (opcional)
+
+A conta Vigil mantém a mesma lista de servidores em todos os dispositivos de um utilizador e leva a entrega do telemóvel ao computador sem rede partilhada. O desenho completo está em [account.md](account.md).
+
+| # | Requisito |
+|---|---|
+| A1 | A conta é **opcional**; todas as funcionalidades do Vigil funcionam sem ela |
+| A2 | Início de sessão com **Google** (navegador do sistema) ou com a **conta X Delta Core** (e-mail, password e o código de verificação em dois passos quando está ativo). Nenhum outro fornecedor |
+| A3 | **Conhecimento zero:** a lista de servidores é cifrada nos dispositivos com uma chave do cofre que o servidor da conta nunca vê |
+| A4 | Um novo dispositivo fica **pendente** até um dispositivo de confiança o aprovar, depois de o utilizador comparar o mesmo **código de 6 dígitos** nos dois ecrãs |
+| A5 | A conta **nunca dá acesso a um servidor**: cada dispositivo mantém o seu próprio emparelhamento e chave do Keel, e as chaves do Keel nunca são sincronizadas |
+| A6 | Com a app aberta, um telemóvel que é **Administrador** num servidor delega-o aos computadores da conta e envia-o pela caixa de correio da conta; os servidores onde é só Operador aparecem no computador como «abrir no telemóvel para autorizar» |
+| A7 | Revogar um dispositivo da conta roda a chave do cofre; perder todos os dispositivos é perder o cofre, e a app avisa antes de começar um novo, vazio |
+
+## 7. Túneis
+
+| Requisito | Estado |
+|---|---|
+| **Abrir Keel** obtém do Keel uma ligação de uso único que inicia a sessão do utilizador no painel (válida 60 s, uso único). No computador abre no browser | v1 (`POST /api/vigil/v1/dashboard`, operador) |
+| **Túnel temporário de acesso ao Keel** para servidores só alcançáveis pelo próprio túnel do Keel: 5 a 120 minutos, endereço e expiração devolvidos pelo Keel, pode ser fechado antes | v1 (`POST` / `DELETE /api/vigil/v1/tunnel`, administrador) |
+| Cada túnel aberto é visível na faixa do notch e na gaveta, com a contagem decrescente e um botão *Fechar* | v1 (lado do cliente) |
+| No computador, portas locais só em `127.0.0.1`, nunca noutra interface | Requisito para qualquer reencaminhamento local |
+| Túneis para outros destinos permitidos (site de staging, base de dados, cache), com a lista permitida guardada no Keel por servidor e um papel mínimo por destino | Precisa do protocolo v2 |
+| No telemóvel, o Keel abre numa vista segura dentro da app, não no browser do sistema | Precisa do protocolo v2 (a ligação da v1 é pensada para um browser) |
+
+## 8. Ações rápidas
+
+Todas as ações são **executadas pelo Keel**; o Vigil só pede. O Keel mostra e regista o resultado.
+
+| Ação | Computador | Telemóvel | Papel | Confirmação | Estado |
+|---|:-:|:-:|---|---|---|
+| Abrir Keel (painel completo) | Sim | Sim | Operador | Biometria | v1 |
+| Abrir túnel de acesso ao Keel | Sim | Limitado | Administrador | Biometria + 2FA | v1 |
+| Reiniciar um serviço systemd | Sim | Sim | Operador | Biometria | Precisa do protocolo v2 |
+| Reiniciar ou parar um contentor Docker | Sim | Sim | Operador | Biometria | Precisa do protocolo v2 |
+| Registos recentes (200 linhas) | Sim | Sim | Operador | Nenhuma | Precisa do protocolo v2 |
+| Cópia de segurança agora | Sim | Sim | Operador | Biometria | Precisa do protocolo v2 |
+| Renovar um certificado HTTPS | Sim | Sim | Operador | Biometria | Precisa do protocolo v2 |
+| Modo de manutenção | Sim | Sim | Administrador | Biometria + 2FA | Precisa do protocolo v2 |
+| Terminal | Sim | Não | Administrador | Biometria + 2FA | Precisa do protocolo v2 |
+| Reiniciar o servidor | Sim | Sim | Administrador | Biometria + 2FA + escrever o nome do servidor | Precisa do protocolo v2 |
+
+## 9. Papéis
+
+O papel é escolhido no Keel quando é feita a oferta de emparelhamento, e o dispositivo pode ser revogado aí a qualquer momento. O Keel não tem forma de mudar o papel de um dispositivo emparelhado: para o mudar, revoga o dispositivo e emparelha-o de novo.
+
+| Capacidade | Operador | Administrador |
+|---|:-:|:-:|
+| Ver estado, métricas e alertas | Sim | Sim |
+| Abrir o painel do Keel (ligação de uso único) | Sim | Sim |
+| Abrir e fechar o túnel de acesso ao Keel | Não | Sim |
+| Delegar um computador | Não | Sim |
+| Desemparelhar-se | Sim | Sim |
+
+A especificação descreve também um papel **só de leitura** (só estado e alertas). O protocolo v1 tem apenas operador e administrador; um papel só de leitura precisa do protocolo v2.
+
+## 10. Requisitos não funcionais
+
+### Segurança (primeiro)
+- Emparelhamento exatamente como na secção 6. Qualquer verificação falhada para o fluxo; não há "continuar mesmo assim".
+- Cada pedido depois do emparelhamento leva `X-Vigil-Device`, `X-Vigil-Time`, `X-Vigil-Nonce` e uma `X-Vigil-Signature` Ed25519 sobre método, caminho, hora, nonce e hash do corpo. Sem bearer tokens.
+- HTTPS, exceto um painel num endereço de rede privada (por exemplo `192.168.1.20` ou `server.local`), que pode usar HTTP simples com um aviso visível; nenhum redirecionamento seguido; respostas com tamanho limitado.
+- As passwords e os códigos 2FA seguem para o Keel e nunca são guardados pelo Vigil.
+- Guardado no dispositivo, cifrado em repouso: servidores emparelhados (endereço, chave do Keel fixada, id do dispositivo, papel), preferências, uma cache de métricas recentes. Nunca guardado: passwords, códigos 2FA, conteúdo de ficheiros, variáveis de ambiente, credenciais de bases de dados.
+- Bloqueio da app com biometria ou PIN; bloqueio automático depois de um período em segundo plano (por omissão 2 minutos, configurável).
+- Ecrãs sensíveis escondidos do seletor de apps; capturas de ecrã bloqueadas no Android (`FLAG_SECURE`).
+- Um dispositivo com root ou jailbreak recebe um aviso e, por omissão, não pode executar ações de administrador.
+- Cada decisão de confiança vive no núcleo Rust partilhado e está coberta por testes e por vetores de verificação cruzada com o Keel.
+
+### Privacidade
+- Sem analítica nem rastreio dos dados dos servidores. Os dados dos servidores só vão para os dispositivos do utilizador.
+- Modo de demonstração para qualquer captura de ecrã ou apresentação pública.
+
+### Desempenho e calma
+- Custo quase nulo em repouso no computador: só redesenha quando chegam dados novos.
+- Métricas a cada 2 s enquanto uma gaveta ou uma página de servidor está aberta, a cada 60 s em segundo plano (objetivo; a API v1 é consultada periodicamente).
+
+### Acessibilidade
+- Cada estado é indicado pela forma além da cor (ponto, quadrado, oco, ponto pequeno; texto na legenda).
+- "Reduzir movimento" transforma a transformação da gaveta num desvanecimento rápido e para a animação não essencial.
+- Acesso por teclado à gaveta e à barra de comandos no computador.
+
+### Integridade do código
+- Cada ficheiro de código leva uma linha de assinatura `XDC-SIG` (`python scripts/sign.py`), verificada no CI. As compilações de lançamento são assinadas (e notarizadas no macOS).
+- As **atualizações** só são instaladas quando estão assinadas com a chave de lançamento da X Delta Core fixada na app, nunca para uma versão mais antiga, e só depois de cada ficheiro ser verificado contra o manifesto assinado. O utilizador escolhe quando instalar; uma atualização no computador que não arranque volta sozinha à versão anterior. O Android usa o instalador do sistema; no iOS as atualizações vêm da App Store ([arquitetura](architecture.md#updates)).
+
+## 11. Alertas
+
+As regras de alerta são **avaliadas pelo Keel**, por isso não dependem de o Vigil estar aberto. Valores por omissão da especificação:
+
+| Regra | Condição | Gravidade |
+|---|---|---|
+| Servidor sem contacto | Sem contacto durante 90 s | Crítica |
+| Serviço parado | Um serviço monitorizado está inativo | Crítica |
+| Site em baixo | Um site publicado não responde 3 vezes seguidas | Crítica |
+| Disco quase cheio | Acima de 90 % durante 10 min | Alta |
+| Memória esgotada | Acima de 95 % durante 5 min | Alta |
+| Certificado a expirar | Menos de 7 dias | Alta |
+| Cópia de segurança falhada | A última cópia falhou ou tem mais de 26 h | Média |
+| CPU alta | Acima de 90 % durante 15 min | Média |
+| Keel desatualizado | Mais de 2 versões atrás | Baixa |
+
+Na v1, o Vigil lê os alertas recentes com `GET /api/vigil/v1/alerts`. A entrega por push (cifrada de ponta a ponta, através de um relay) e tomar conhecimento ou silenciar um alerta a partir do Vigil **precisam do protocolo v2**. Um horário de "não incomodar" com exceção para alertas críticos é uma definição do lado do cliente.
+
+## 12. Indicadores de sucesso
+
+Objetivos da especificação. São metas para medir quando a app estiver a correr, não resultados.
+
+| Indicador | Objetivo |
+|---|---|
+| Do QR code ao primeiro gráfico | Menos de 60 s |
+| Alerta crítico no dispositivo depois de o Keel o detetar | Menos de 10 s (precisa de push, v2) |
+| Abrir o Keel a partir do computador | Menos de 3 s |
+| Portas abertas nos servidores por causa do Vigil | Zero |
+| Ações executadas sem confirmação e sem registo de auditoria | Zero |
+
+## 13. Marcos
+
+Adaptados do plano de entregas da especificação à tecnologia escolhida (Flutter e um núcleo Rust partilhado). Cada marco termina com uma verificação que pode ser demonstrada.
+
+| Marco | Entrega | Concluído quando |
+|---|---|---|
+| **0 · Núcleo e protocolo** | `vigil-core` (QR, emparelhamento, chaves, pedidos assinados, cliente do Keel), vetores de verificação cruzada, módulo Vigil do Keel | Um dispositivo emparelha com um servidor Keel de teste e lê o seu resumo, e o registo de auditoria do Keel mostra-o |
+| **1 · Android** | App no telemóvel: emparelhamento por QR code, Frota, Alertas, Túneis, Conta, cofre de chaves, biometria | Emparelhar um servidor a partir do telemóvel e abrir o Keel a partir dele |
+| **2 · macOS** | Faixa do notch, legenda, gaveta com anéis, página do servidor, painel na barra de menus, delegação a partir do telemóvel | Abrir o Keel de um servidor remoto em 2 cliques, sem nenhuma porta aberta nele |
+| **3 · Windows** | Cápsula, ícone e painel na área de notificação, Windows Hello | Paridade com o macOS |
+| **4 · Revisão de segurança** | Revisão de segurança externa e teste de intrusão do protocolo e das apps | Nenhuma falha crítica ou alta em aberto |
+| **5 · Protocolo v2** | Relay para servidores sem endereço público, push cifrado, ações rápidas além da v1, papel só de leitura, respostas assinadas | Acordado e implementado no Vigil e no Keel ao mesmo tempo |
+| **6 · iOS** | App iOS e widgets | Paridade com o Android |
+| **7 · Agente Vigil** | Agente para Macs e PCs sem Keel | Emparelhar um computador de trabalho e ver as suas métricas |
+
+## 14. Riscos e decisões em aberto
+
+| Tema | Risco ou pergunta | Resposta atual |
+|---|---|---|
+| Notch no macOS | A Apple não tem API oficial para o notch | Um `NSPanel` sem moldura acima da barra de menus, posicionado com as áreas superiores auxiliares do ecrã; uma cápsula em ecrãs sem notch |
+| Ed25519 e cofres de chaves de hardware | O Secure Enclave só assina com P-256; o Ed25519 no Android Keystore depende do dispositivo | A semente Ed25519 é selada pelo cofre de chaves da plataforma e usada só dentro do núcleo Rust para assinar (vê a [arquitetura](architecture.md#keys-and-keystores)) |
+| Delegação ao computador sem rede partilhada | A entrega precisa do telemóvel e do computador na mesma rede local | O contrato 6.1 cobre o caso local; com a conta Vigil opcional, a entrega selada viaja pela caixa de correio da conta; um computador sem telemóvel pode emparelhar com um código do Keel |
+| Autenticidade das respostas depois do emparelhamento | A v1 assina pedidos, não respostas; as respostas dependem do TLS | Proposto para a v2: o Keel assina as respostas com a sua chave de identidade |
+| Painéis com certificado autoassinado | Um painel com um certificado autoassinado não pode ser alcançado | Opção para a v2: levar um hash da chave TLS no QR code |
+| Revisão nas lojas de apps | Apps com terminal e túneis podem ser questionadas | Terminal só no computador; no iOS, túneis só para a vista do Keel dentro da app |
+| Perder o acesso | O utilizador perde o único dispositivo emparelhado e a password | O Keel continua acessível no browser; a recuperação faz-se aí |
+
+<img src="../assets/v1/footer-pt.svg" width="100%" alt="XDC Vigil, da X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

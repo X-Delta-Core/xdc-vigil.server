@@ -13,10 +13,13 @@ dependencies:
     sdk: flutter
   flutter_rust_bridge: 2.11.1
   flutter_secure_storage: ^9.2.4
-  flutter_svg: ^2.0.17
   mobile_scanner: ^6.0.10
+  path_provider: ^2.1.5
   qr_flutter: ^4.1.0
   url_launcher: ^6.3.1
+  # Cargokit plugin that compiles rust/ (the bridge to ../core) for every platform.
+  vigil_bridge:
+    path: rust_builder
 
 dev_dependencies:
   flutter_test:
@@ -25,3 +28,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # One photo per machine type (server.hardware.kind); credits in assets/servers/CREDITS.md.
+    - assets/servers/

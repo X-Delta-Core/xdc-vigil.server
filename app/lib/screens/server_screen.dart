@@ -120,7 +120,12 @@ class _ServerScreenState extends State<ServerScreen> {
         content: const Text('Este dispositivo deixa de ter acesso. Para voltar a adicioná-lo é preciso um novo QR code do Keel.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Remover')),
+          // Destructive: crit colour, never gold.
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: VigilColors.critical),
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('Remover'),
+          ),
         ],
       ),
     );
@@ -130,31 +135,6 @@ class _ServerScreenState extends State<ServerScreen> {
       await state.remove(s);
       nav.pop();
     });
-  }
-
-  Future<void> _pickKind() async {
-    final state = AppScope.read(context);
-    final kind = await showModalBottomSheet<DeviceKind>(
-      context: context,
-      backgroundColor: VigilColors.surface,
-      builder: (c) => GridView.count(
-        crossAxisCount: 3,
-        padding: const EdgeInsets.all(16),
-        shrinkWrap: true,
-        children: [
-          for (final k in DeviceKind.values)
-            InkWell(
-              onTap: () => Navigator.of(c).pop(k),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                DeviceImage(k, width: 72),
-                const SizedBox(height: 6),
-                Text(deviceKindLabel(k), style: const TextStyle(fontSize: 11.5)),
-              ]),
-            ),
-        ],
-      ),
-    );
-    if (kind != null) await state.setKind(s, kind);
   }
 
   @override
@@ -168,10 +148,9 @@ class _ServerScreenState extends State<ServerScreen> {
         actions: [
           PopupMenuButton<String>(
             color: VigilColors.surface,
-            onSelected: (v) => v == 'kind' ? _pickKind() : _unpair(),
+            onSelected: (_) => _unpair(),
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'kind', child: Text('Imagem da máquina')),
-              PopupMenuItem(value: 'unpair', child: Text('Remover deste dispositivo')),
+              PopupMenuItem(value: 'unpair', child: Text('Remover deste dispositivo', style: TextStyle(color: VigilColors.critical))),
             ],
           ),
         ],
@@ -184,10 +163,7 @@ class _ServerScreenState extends State<ServerScreen> {
         },
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
           Center(
-            child: GestureDetector(
-              onTap: _pickKind,
-              child: ServerRings(kind: s.kind, cpu: summary?.cpu, memory: summary?.memory.percent, disk: summary?.diskPercent, size: 180),
-            ),
+            child: ServerRings(kind: s.kind, cpu: summary?.cpu, memory: summary?.memory.percent, disk: summary?.diskPercent, size: 200),
           ),
           const SizedBox(height: 14),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -196,6 +172,8 @@ class _ServerScreenState extends State<ServerScreen> {
             Text(s.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 4),
+          Text(hardwareLine(s.hardware), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: VigilColors.muted)),
+          const SizedBox(height: 2),
           Text(
             [Uri.parse(s.url).host, if (summary != null && summary.version.isNotEmpty) 'Keel ${summary.version}', s.isAdmin ? 'Administrador' : 'Operador'].join(' · '),
             textAlign: TextAlign.center,

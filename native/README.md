@@ -18,7 +18,9 @@ To wire it in (Xcode):
    NotchController.shared.attach(to: flutterViewController.engine.binaryMessenger)
    ```
 
-Channel `xdc.vigil/notch`: `update` with `[{"name", "health"}]`, `show`, `hide`; native sends `open` on click.
+Channel `xdc.vigil/notch`: `update` with `[{"name", "health", "kind"}]`, `show`, `hide`; native sends `open` on click.
+Each machine is drawn as an 18 pt round photo (`kind` selects the Flutter asset `assets/servers/<kind>.jpg`,
+read from `App.framework/Resources/flutter_assets`) with a ring in its health colour.
 
 ## Windows tray (`windows/vigil_tray.h`, `windows/vigil_tray.cpp`)
 

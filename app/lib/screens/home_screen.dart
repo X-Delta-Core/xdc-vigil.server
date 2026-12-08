@@ -1,11 +1,16 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:115912c07a60441a - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 import 'package:flutter/material.dart';
 
+import '../account/account_service.dart';
 import '../app_state.dart';
 import '../core/models.dart';
 import '../theme.dart';
+import '../update/update_banner.dart';
+import '../widgets/device_image.dart';
 import '../widgets/rings.dart';
+import 'account_screen.dart';
 import 'delegate_screen.dart';
+import 'desktop_code_screen.dart';
 import 'desktop_add_screen.dart';
 import 'pair_screen.dart';
 import 'scanner_screen.dart';
@@ -23,6 +28,21 @@ class HomeScreen extends StatelessWidget {
         actions: [
           if (state.servers.isNotEmpty)
             IconButton(tooltip: 'Atualizar', onPressed: state.refresh, icon: const Icon(Icons.refresh)),
+          IconButton(
+            tooltip: 'Acerca e atualizações',
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => showAboutUpdates(context, state.updater),
+          ),
+          if (state.account != null)
+            IconButton(
+              tooltip: state.account!.requests.isEmpty ? 'Conta Vigil' : 'Conta Vigil: pedido de um novo dispositivo',
+              onPressed: () => openAccount(context),
+              icon: Badge(
+                isLabelVisible: state.account!.requests.isNotEmpty,
+                backgroundColor: VigilColors.gold,
+                child: Icon(state.account!.phase == AccountPhase.signedOut ? Icons.account_circle_outlined : Icons.cloud_sync_outlined),
+              ),
+            ),
           if (isPhone && state.servers.any((s) => s.isAdmin))
             IconButton(
               tooltip: 'Adicionar computador',
@@ -31,7 +51,7 @@ class HomeScreen extends StatelessWidget {
             ),
         ],
       ),
-      body: state.servers.isEmpty ? const _Welcome() : const _ServerList(),
+      body: state.servers.isEmpty && (state.account?.otherServers.isEmpty ?? true) ? const _Welcome() : const _ServerList(),
     );
   }
 }
@@ -68,7 +88,7 @@ class _Welcome extends StatelessWidget {
             const SizedBox(height: 10),
             Muted(isPhone
                 ? 'Para adicionar um servidor, leia o QR code mostrado no Keel. Não há forma de escrever um endereço à mão.'
-                : 'Neste computador, os servidores chegam através de um telemóvel já emparelhado: o computador mostra um QR code e o telemóvel autoriza-o.'),
+                : 'Neste computador, os servidores chegam de um telemóvel já emparelhado (pela rede local, ou sozinhos se os dois estiverem na mesma conta Vigil), ou com um código copiado do Keel.'),
             const Spacer(),
             const InfoPanel(
               icon: Icons.shield_outlined,
@@ -76,6 +96,13 @@ class _Welcome extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             FilledButton(onPressed: () => startAddServer(context), child: Text(isPhone ? 'Emparelhar servidor' : 'Receber servidores de um telemóvel')),
+            if (!isPhone) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DesktopCodeScreen())),
+                child: const Text('Adicionar com código'),
+              ),
+            ],
           ]),
         ),
       );
@@ -94,12 +121,25 @@ class _ServerList extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
+          UpdateBanner(updater: state.updater),
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 0, 6, 16),
             child: Text(state.fleetSentence(), style: const TextStyle(fontSize: 15, color: VigilColors.muted)),
           ),
           for (final s in sorted) ...[ServerCard(server: s), const SizedBox(height: 12)],
           _AddTile(onTap: () => startAddServer(context)),
+          if (state.account != null && state.account!.otherServers.isNotEmpty) ...[
+            const Padding(padding: EdgeInsets.fromLTRB(6, 24, 6, 6), child: Eyebrow('Noutros dispositivos')),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+              child: Muted(
+                  isPhone
+                      ? 'Sincronizados pela conta. Este telemóvel não tem acesso a estes servidores: para os ver aqui, leia o QR code no Keel de cada um.'
+                      : 'Sincronizados pela conta. Este computador ainda não tem acesso a estes servidores: chegam sozinhos do telemóvel com o Vigil aberto quando ele é Administrador, ou use «Adicionar com código».',
+                  size: 13),
+            ),
+            for (final o in state.account!.otherServers) _OtherServerTile(other: o),
+          ],
         ],
       ),
     );
@@ -123,7 +163,7 @@ class ServerCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            ServerRings(kind: server.kind, cpu: summary?.cpu, memory: summary?.memory.percent, disk: summary?.diskPercent, size: 92),
+            ServerRings(kind: server.kind, cpu: summary?.cpu, memory: summary?.memory.percent, disk: summary?.diskPercent, size: 104),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -133,6 +173,7 @@ class ServerCard extends StatelessWidget {
                   Expanded(child: Text(server.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
                 ]),
                 const SizedBox(height: 4),
+                Text(hardwareLine(server.hardware), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: VigilColors.muted)),
                 Text(Uri.parse(server.url).host, style: const TextStyle(fontFamily: monoFamily, fontSize: 11.5, color: VigilColors.muted)),
                 const SizedBox(height: 8),
                 if (summary != null)
@@ -154,6 +195,32 @@ class ServerCard extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// A server known from another device. It shows no status: this device cannot reach it.
+class _OtherServerTile extends StatelessWidget {
+  const _OtherServerTile({required this.other});
+  final OtherServer other;
+
+  @override
+  Widget build(BuildContext context) {
+    final host = Uri.tryParse(other.server.url)?.host ?? '';
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+      leading: const Icon(Icons.dns_outlined, color: VigilColors.muted),
+      title: Text(other.server.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(
+        [
+          if (host.isNotEmpty) host,
+          if (other.heldBy.isNotEmpty) 'em ${other.heldBy.join(', ')}',
+          if (!isPhone) other.byAdmin ? 'a chegar do telemóvel' : 'abrir no telemóvel para autorizar',
+        ].join(' · '),
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12, color: VigilColors.muted),
+      ),
+      trailing: const Icon(Icons.lock_outline, size: 18, color: VigilColors.muted),
     );
   }
 }

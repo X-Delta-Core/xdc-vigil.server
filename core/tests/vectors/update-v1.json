@@ -1,0 +1,7 @@
+{
+  "comment": "Test vector only. Seed is 32 bytes of 0x07 and is public.",
+  "public_key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+  "manifest": "{\n  \"app\": \"xdc-vigil\",\n  \"assets\": [\n    {\n      \"kind\": \"installer\",\n      \"name\": \"Vigil-Setup-x64.exe\",\n      \"platform\": \"windows-x64\",\n      \"sha256\": \"201437922ee245b9e878bb657b9fd4eff2747b9c9a63c41d2ca86513139c57cc\",\n      \"size\": 17\n    },\n    {\n      \"kind\": \"update\",\n      \"name\": \"vigil-windows-x64.zip\",\n      \"platform\": \"windows-x64\",\n      \"sha256\": \"201437922ee245b9e878bb657b9fd4eff2747b9c9a63c41d2ca86513139c57cc\",\n      \"size\": 17\n    }\n  ],\n  \"links\": {\n    \"ios\": null\n  },\n  \"v\": 1,\n  \"version\": \"0.2.0\"\n}\n",
+  "signature": "992gwSGcLBlkiwza9dzL3hXOaf19tjAzknRz8ZpZpuJhecNfDUbDuAfJ0GHeQLDOarlC2CkJvSJwnMw6H3v-BQ",
+  "asset": "vigil test asset\n"
+}

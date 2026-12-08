@@ -1,6 +1,10 @@
 <p align="right">
 <img src="docs/assets/v1/lang-en-on.svg" height="30" alt="English (this page)"/>
 <a href="docs/pt-PT/SECURITY.md"><img src="docs/assets/v1/lang-pt-PT.svg" height="30" alt="Português"/></a>
+<a href="docs/pt-BR/SECURITY.md"><img src="docs/assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil)"/></a>
+<a href="docs/es/SECURITY.md"><img src="docs/assets/v1/lang-es.svg" height="30" alt="Español"/></a>
+<a href="docs/fr/SECURITY.md"><img src="docs/assets/v1/lang-fr.svg" height="30" alt="Français"/></a>
+<a href="docs/de/SECURITY.md"><img src="docs/assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
 </p>
 
 <img src="docs/assets/v1/page-security-en.svg" width="100%" alt="XDC Vigil · Security — report it privately. How to disclose a vulnerability and what happens next."/>
@@ -26,17 +30,41 @@ Please use test servers and test devices only. Do not access data that is not yo
 
 1. You receive an acknowledgement.
 2. The report is reproduced and its severity assessed.
-3. The fix is prepared privately. When the problem is in the pairing protocol, it is fixed in Vigil and in XDC Keel together, because both implement the same contract.
+3. The fix is prepared privately. When the problem is in the pairing protocol, it is fixed in Vigil and in [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server) together, because both implement the same contract.
 4. A release is published and the [CHANGELOG](CHANGELOG.md) says what was fixed. You are credited if you wish.
 
 ## Scope
 
-In scope: the apps in this repository, the shared Rust core, the pairing protocol and signed requests as implemented here, local storage of keys and cached data, and anything that would let a device be added, act or stay paired without the confirmations described in the [architecture](docs/architecture.md).
+In scope: the apps in this repository, the shared Rust core, the pairing protocol and signed requests as implemented here, the updater and the release signing, the Vigil account client (sign-in, the encrypted vault, adding a device, the hand-off mailbox) and the account module of the X Delta Core API it talks to, local storage of keys and cached data, and anything that would let a device be added, act or stay paired without the confirmations described in the [architecture](docs/architecture.md).
 
 Problems in XDC Keel itself can be sent to the same address.
 
+<a name="vigil-account"></a>
+## Vigil account
+
+The optional account is designed so that a compromised account server does not compromise servers or the server list. What it is meant to guarantee, and what a report against it would break:
+
+- **It never grants access to a server.** Server access still needs Keel's code, the Keel password and 2FA, and an administrator approving the 6-digit code in Keel. Keel device keys are never synced.
+- **Zero knowledge.** The server list is encrypted on the devices under a vault key the account server never receives; it sees only ciphertext, public keys, device names and platforms, and message sizes and times.
+- **No silent device.** A new device stays pending until a trusted device approves it after the user compares the same 6-digit code on both screens. The comparison is commit-then-reveal, so the server cannot pick keys that make the codes match.
+- **No replay.** The app refuses a vault older than the newest it has seen (version and epoch), and every wrap of the vault key is signed by the device that made it.
+- **No bearer tokens.** Every account request is signed by the device's account key, with a 60-second window and a single-use nonce.
+
+The limits are stated plainly: the account server can refuse service or delete the vault, and losing every device loses the vault. The full design is in [docs/account.md](docs/account.md).
+
+<a name="release-key"></a>
+## Release key
+
+Vigil installs an update only if its manifest is signed with the X Delta Core **release key** (Ed25519). How that key is handled:
+
+- It is created with `python scripts/release.py keygen <file>`, which refuses to write inside the repository. The private seed lives only in that file, kept offline, and in the GitHub secret `VIGIL_RELEASE_KEY` used by the release workflow. It is never committed.
+- Its public half is pinned in `RELEASE_KEYS` in `core/src/update.rs`, so it is part of every build. While that list is empty, every build refuses every update, and the release workflow stops before building.
+- Changing the key means shipping a version that pins the new public key (and, during the change, the old one too), signed with the old key, before releases are signed with the new one.
+- If the private seed may have leaked, tell us at the address above. A build that still trusts a leaked key should be replaced by hand, from a release signed with a new key.
+- Android release builds are also signed with one fixed keystore (`ANDROID_KEYSTORE_*` secrets); Android refuses an update signed with another one.
+
 ## Supported versions
 
-Vigil is in development and has no released version yet. Once releases exist, security fixes go to the latest release.
+Vigil is in development and has no released version yet. Once releases exist, security fixes go to the latest release and reach installed apps through the signed updater.
 
 <img src="docs/assets/v1/footer-en.svg" width="100%" alt="XDC Vigil by X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

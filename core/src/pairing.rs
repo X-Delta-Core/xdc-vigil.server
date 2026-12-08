@@ -9,6 +9,7 @@ use subtle::ConstantTimeEq;
 use crate::b64;
 use crate::error::{Error, Result};
 use crate::keys::{DeviceKey, KeelKey};
+use crate::model::Hardware;
 use crate::nonce;
 use crate::qr::{check_name, display_name, PairOffer, TOKEN_BYTES};
 
@@ -84,8 +85,23 @@ impl ClaimSession {
 
     /// Deterministic variant for tests and vectors.
     pub fn with_nonce(offer: &PairOffer, device: &DeviceKey, name: &str, platform: &str, nonce: [u8; 16]) -> Result<Self> {
-        check_device_name(name)?;
         check_phone_platform(platform)?;
+        Self::build(offer, device, name, platform, nonce)
+    }
+
+    /// Contract section 1.1 (computer without a phone): the same claim, from a code pasted on a desktop.
+    /// Only desktop platforms; Keel refuses a desktop claim on a phone offer and the other way round.
+    pub fn new_desktop(offer: &PairOffer, device: &DeviceKey, name: &str, platform: &str) -> Result<Self> {
+        Self::desktop_with_nonce(offer, device, name, platform, nonce::random16()?)
+    }
+
+    pub fn desktop_with_nonce(offer: &PairOffer, device: &DeviceKey, name: &str, platform: &str, nonce: [u8; 16]) -> Result<Self> {
+        check_desktop_platform(platform)?;
+        Self::build(offer, device, name, platform, nonce)
+    }
+
+    fn build(offer: &PairOffer, device: &DeviceKey, name: &str, platform: &str, nonce: [u8; 16]) -> Result<Self> {
+        check_device_name(name)?;
         let device_key = device.public_bytes();
         let th = transcript(&offer.token, &offer.keel_key.to_bytes(), &device_key, &nonce);
         Ok(Self {
@@ -163,6 +179,16 @@ pub struct ServerInfo {
     pub id: String,
     pub name: String,
     pub url: String,
+    /// Machine type from Keel (display only). Omitted when unknown, so bindings stored before this field
+    /// existed, and the bytes of hand-off bundles, stay the same.
+    #[serde(default, deserialize_with = "crate::model::lenient_hardware", skip_serializing_if = "Hardware::is_unknown")]
+    pub hardware: Hardware,
+}
+
+impl ServerInfo {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, url: impl Into<String>) -> Self {
+        ServerInfo { id: id.into(), name: name.into(), url: url.into(), hardware: Hardware::default() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,7 +221,12 @@ impl PairState {
                 let device = text(&value, "device")?;
                 check_id(&device)?;
                 let server = value.get("server").ok_or(Error::BadResponse("status"))?;
-                let info = ServerInfo { id: text(server, "id")?, name: display_name(&text(server, "name")?), url: text(server, "url")? };
+                let info = ServerInfo {
+                    id: text(server, "id")?,
+                    name: display_name(&text(server, "name")?),
+                    url: text(server, "url")?,
+                    hardware: Hardware::from_value(server.get("hardware")),
+                };
                 check_id(&info.id)?;
                 if info.url.len() > 2048 {
                     return Err(Error::BadResponse("server url"));
@@ -264,6 +295,20 @@ mod tests {
     }
 
     #[test]
+    fn desktop_claim_is_the_same_claim_with_desktop_platforms_only() {
+        let (offer, keel) = offer_and_keel();
+        let device = DeviceKey::from_seed(&[5u8; 32]).unwrap();
+        let d = ClaimSession::desktop_with_nonce(&offer, &device, "PC do estudio", "windows", [6u8; 16]).unwrap();
+        let p = ClaimSession::with_nonce(&offer, &device, "PC do estudio", "android", [6u8; 16]).unwrap();
+        // Same transcript and code: only the platform field differs.
+        assert_eq!(d.transcript, p.transcript);
+        assert_eq!(d.request.platform, "windows");
+        assert!(d.verify_response(&response(&d, &keel, &d.sas)).is_ok());
+        assert!(ClaimSession::desktop_with_nonce(&offer, &device, "PC", "android", [6u8; 16]).is_err());
+        assert!(ClaimSession::with_nonce(&offer, &device, "PC", "linux", [6u8; 16]).is_err());
+    }
+
+    #[test]
     fn claim_input_validation() {
         let (offer, _) = offer_and_keel();
         let device = DeviceKey::from_seed(&[5u8; 32]).unwrap();
@@ -284,6 +329,24 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(approved, PairState::Approved { role: Role::Admin, .. }));
+        // Older Keel: no hardware, which is "unknown" and is not written into the stored binding.
+        let PairState::Approved { server, .. } = approved else { unreachable!() };
+        assert!(server.hardware.is_unknown());
+        assert!(!serde_json::to_string(&server).unwrap().contains("hardware"));
+        // Newer Keel: hardware is kept with the binding; a malformed one never rejects the approval.
+        let with_hw = PairState::parse(
+            br#"{"state":"approved","device":"d-1","server":{"id":"s-1","name":"m","url":"https://panel.example.test","hardware":{"kind":"mac-studio","vendor":"Apple","model":null,"provider":null}},"role":"operator"}"#,
+        )
+        .unwrap();
+        let PairState::Approved { server, .. } = with_hw else { unreachable!() };
+        assert_eq!(server.hardware.kind, crate::model::HardwareKind::MacStudio);
+        let back: ServerInfo = serde_json::from_str(&serde_json::to_string(&server).unwrap()).unwrap();
+        assert_eq!(back, server);
+        let bad_hw = PairState::parse(
+            br#"{"state":"approved","device":"d-1","server":{"id":"s-1","name":"m","url":"u","hardware":"mac"},"role":"operator"}"#,
+        )
+        .unwrap();
+        assert!(matches!(bad_hw, PairState::Approved { ref server, .. } if server.hardware.is_unknown()));
         assert!(PairState::parse(br#"{"state":"approved","device":"d-1","server":{"id":"s-1","name":"x","url":"u"},"role":"root"}"#).is_err());
         assert!(PairState::parse(br#"{"state":"approved","device":"d 1","server":{"id":"s-1","name":"x","url":"u"},"role":"admin"}"#).is_err());
         assert!(PairState::parse(br#"{"state":"weird"}"#).is_err());

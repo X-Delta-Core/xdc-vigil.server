@@ -75,6 +75,142 @@ pub struct Host {
     pub arch: String,
 }
 
+/// Machine type Keel reports in `server.hardware.kind`. Anything Vigil does not know is `Unknown`, so a
+/// newer Keel with more kinds never breaks parsing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum HardwareKind {
+    MacMini,
+    MacStudio,
+    MacPro,
+    Imac,
+    Macbook,
+    Laptop,
+    Desktop,
+    MiniPc,
+    RaspberryPi,
+    Nas,
+    Vps,
+    Cloud,
+    Container,
+    Phone,
+    #[default]
+    Unknown,
+}
+
+impl HardwareKind {
+    pub const ALL: [HardwareKind; 15] = [
+        HardwareKind::MacMini,
+        HardwareKind::MacStudio,
+        HardwareKind::MacPro,
+        HardwareKind::Imac,
+        HardwareKind::Macbook,
+        HardwareKind::Laptop,
+        HardwareKind::Desktop,
+        HardwareKind::MiniPc,
+        HardwareKind::RaspberryPi,
+        HardwareKind::Nas,
+        HardwareKind::Vps,
+        HardwareKind::Cloud,
+        HardwareKind::Container,
+        HardwareKind::Phone,
+        HardwareKind::Unknown,
+    ];
+
+    /// Wire name, as Keel sends it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HardwareKind::MacMini => "mac-mini",
+            HardwareKind::MacStudio => "mac-studio",
+            HardwareKind::MacPro => "mac-pro",
+            HardwareKind::Imac => "imac",
+            HardwareKind::Macbook => "macbook",
+            HardwareKind::Laptop => "laptop",
+            HardwareKind::Desktop => "desktop",
+            HardwareKind::MiniPc => "mini-pc",
+            HardwareKind::RaspberryPi => "raspberry-pi",
+            HardwareKind::Nas => "nas",
+            HardwareKind::Vps => "vps",
+            HardwareKind::Cloud => "cloud",
+            HardwareKind::Container => "container",
+            HardwareKind::Phone => "phone",
+            HardwareKind::Unknown => "unknown",
+        }
+    }
+
+    /// Exact, case-insensitive match on the wire name (surrounding spaces ignored); anything else is `Unknown`.
+    pub fn parse(s: &str) -> Self {
+        let s = s.trim();
+        Self::ALL.into_iter().find(|k| k.as_str().eq_ignore_ascii_case(s)).unwrap_or(HardwareKind::Unknown)
+    }
+}
+
+impl Serialize for HardwareKind {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for HardwareKind {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match Value::deserialize(d)? {
+            Value::String(s) => HardwareKind::parse(&s),
+            _ => HardwareKind::Unknown,
+        })
+    }
+}
+
+/// Free-text hardware field (`vendor`, `model`, `provider`): strings only, control characters removed,
+/// at most 60 characters, empty becomes `None`. Display only.
+fn lenient_label<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::String(s) => {
+            let clean: String = s.chars().filter(|c| !c.is_control()).take(60).collect();
+            let clean = clean.trim().to_owned();
+            (!clean.is_empty()).then_some(clean)
+        }
+        _ => None,
+    })
+}
+
+/// `server.hardware` in the summary and in the approved pair status. Older Keel versions omit it, which
+/// parses as `Unknown` with no labels.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hardware {
+    pub kind: HardwareKind,
+    #[serde(deserialize_with = "lenient_label")]
+    pub vendor: Option<String>,
+    #[serde(deserialize_with = "lenient_label")]
+    pub model: Option<String>,
+    /// Hosting provider, e.g. `hetzner`, `aws`. Lower-cased.
+    #[serde(deserialize_with = "lenient_provider")]
+    pub provider: Option<String>,
+}
+
+fn lenient_provider<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(lenient_label(d)?.map(|s| s.to_lowercase()))
+}
+
+impl Hardware {
+    pub fn is_unknown(&self) -> bool {
+        *self == Hardware::default()
+    }
+
+    /// Tolerant parse of any JSON value: a non-object (or a missing field) is `Unknown`.
+    pub fn from_value(v: Option<&Value>) -> Self {
+        match v {
+            Some(v @ Value::Object(_)) => Hardware::deserialize(v).unwrap_or_default(),
+            _ => Hardware::default(),
+        }
+    }
+}
+
+/// `hardware` as a struct field: never fails the surrounding object.
+pub(crate) fn lenient_hardware<'de, D: Deserializer<'de>>(d: D) -> Result<Hardware, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(Hardware::from_value(Some(&v)))
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SummaryServer {
@@ -86,6 +222,8 @@ pub struct SummaryServer {
     #[serde(deserialize_with = "lenient_string")]
     pub keel: String,
     pub host: Host,
+    #[serde(deserialize_with = "lenient_hardware")]
+    pub hardware: Hardware,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -209,6 +347,58 @@ mod tests {
         assert_eq!(TunnelState::parse(br#"{"state":"open"}"#), None);
         assert_eq!(TunnelState::parse(br#"{"state":"weird"}"#), None);
         assert_eq!(serde_json::to_string(&TunnelState::Starting).unwrap(), r#"{"state":"starting"}"#);
+    }
+
+    #[test]
+    fn hardware_kinds() {
+        for k in HardwareKind::ALL {
+            assert_eq!(HardwareKind::parse(k.as_str()), k);
+            assert_eq!(serde_json::to_string(&k).unwrap(), format!("\"{}\"", k.as_str()));
+        }
+        assert_eq!(HardwareKind::parse("Mac-Mini"), HardwareKind::MacMini);
+        assert_eq!(HardwareKind::parse(" raspberry-pi "), HardwareKind::RaspberryPi);
+        assert_eq!(HardwareKind::parse("toaster"), HardwareKind::Unknown);
+        assert_eq!(HardwareKind::parse("mac_mini"), HardwareKind::Unknown);
+        assert_eq!(HardwareKind::parse(""), HardwareKind::Unknown);
+    }
+
+    #[test]
+    fn hardware_in_summary() {
+        let raw = r#"{"server":{"id":"ks_1","name":"web","hardware":{"kind":"vps","vendor":"Hetzner\u0007 Online","model":null,"provider":"Hetzner"}}}"#;
+        let s: Summary = serde_json::from_str(raw).unwrap();
+        assert_eq!(s.server.hardware.kind, HardwareKind::Vps);
+        assert_eq!(s.server.hardware.vendor.as_deref(), Some("Hetzner Online"));
+        assert_eq!(s.server.hardware.model, None);
+        assert_eq!(s.server.hardware.provider.as_deref(), Some("hetzner"));
+
+        let mac: Summary = serde_json::from_str(r#"{"server":{"hardware":{"kind":"mac-mini","vendor":"Apple","model":"Macmini9,1"}}}"#).unwrap();
+        assert_eq!(mac.server.hardware.kind, HardwareKind::MacMini);
+        assert_eq!(mac.server.hardware.model.as_deref(), Some("Macmini9,1"));
+        assert_eq!(mac.server.hardware.provider, None);
+    }
+
+    #[test]
+    fn hardware_is_tolerant() {
+        // Older Keel: no hardware at all.
+        let old: Summary = serde_json::from_str(r#"{"server":{"id":"ks_1"}}"#).unwrap();
+        assert!(old.server.hardware.is_unknown());
+        // Wrong types never fail the summary.
+        for bad in [r#""vps""#, "null", "42", "[]", r#"{"kind":7,"vendor":[],"model":{},"provider":true}"#, r#"{"kind":"spaceship"}"#] {
+            let raw = format!(r#"{{"server":{{"name":"x","hardware":{bad}}},"sites":{{"total":2}}}}"#);
+            let s: Summary = serde_json::from_str(&raw).unwrap();
+            assert_eq!(s.server.hardware.kind, HardwareKind::Unknown, "{bad}");
+            assert_eq!(s.server.hardware.vendor, None);
+            assert_eq!(s.server.name, "x");
+            assert_eq!(s.sites.total, 2);
+        }
+        // Labels are capped and cleaned; whitespace-only is None.
+        let long = "a".repeat(200);
+        let h = Hardware::from_value(Some(&serde_json::json!({"kind": "nas", "vendor": long, "model": "  \n "})));
+        assert_eq!(h.kind, HardwareKind::Nas);
+        assert_eq!(h.vendor.as_ref().map(String::len), Some(60));
+        assert_eq!(h.model, None);
+        // Unknown hardware serializes back to the same shape Keel sends.
+        assert_eq!(serde_json::to_value(Hardware::default()).unwrap(), serde_json::json!({"kind":"unknown","vendor":null,"model":null,"provider":null}));
     }
 
     #[test]

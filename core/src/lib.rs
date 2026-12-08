@@ -11,17 +11,21 @@
 #![forbid(unsafe_code)]
 #![deny(missing_debug_implementations)]
 
+pub mod account;
 pub mod b64;
 pub mod client;
 pub mod error;
 pub mod handoff;
 pub mod keys;
+pub mod link;
 pub mod model;
 pub mod nonce;
 pub mod pairing;
 pub mod qr;
 pub mod signing;
 pub mod time;
+pub mod update;
+pub mod vault;
 
 pub use client::{HttpRequest, HttpResponse, KeelClient, ServerBinding, Transport};
 pub use error::{Error, Result};

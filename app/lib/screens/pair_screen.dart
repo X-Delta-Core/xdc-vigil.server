@@ -200,7 +200,15 @@ class _PairScreenState extends State<PairScreen> {
       const SizedBox(height: 26),
       const Muted('Um QR fotografado por outra pessoa não basta: o emparelhamento só termina com a confirmação no painel do servidor.', size: 13),
       const Spacer(),
-      OutlinedButton(onPressed: null, child: const Text('A aguardar confirmação…')),
+      // Waiting state, not an action: muted text (6.59:1) with a progress indicator.
+      const OutlinedButton(
+        onPressed: null,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.muted)),
+          SizedBox(width: 12),
+          Text('A aguardar confirmação…'),
+        ]),
+      ),
     ]);
   }
 

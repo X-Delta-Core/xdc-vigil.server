@@ -95,6 +95,17 @@ pub fn pair_claim(uri: String, seed: Vec<u8>, device_name: String, platform: Str
     Ok(ClaimResult { request_id: verified.request_id, sas: verified.sas, url: offer.url.clone(), keel_key: offer.keel_key.to_b64() })
 }
 
+/// Contract section 1.1: a computer claims a desktop offer from the code pasted from Keel (same URI as the
+/// QR code; surrounding whitespace and a trailing newline are ignored). Fails unless Keel's signature
+/// verifies against the key inside the pasted code.
+pub fn pair_claim_desktop(code: String, seed: Vec<u8>, device_name: String, platform: String) -> Result<ClaimResult> {
+    let c = core()?;
+    let offer = PairOffer::parse(code.trim(), c.allow_loopback_http)?;
+    let device = key(seed)?;
+    let (_, verified) = c.client.claim_desktop(&offer, &device, &device_name, &platform)?;
+    Ok(ClaimResult { request_id: verified.request_id, sas: verified.sas, url: offer.url.clone(), keel_key: offer.keel_key.to_b64() })
+}
+
 /// Plain struct (not a data enum) so the generated Dart needs no code generator of its own.
 pub struct PairStatus {
     /// `pending`, `rejected`, `expired` or `approved`.
@@ -195,11 +206,111 @@ pub fn delegate_to_desktop(binding_json: String, seed: Vec<u8>, delegate_uri: St
     Ok(serde_json::to_string(&entry)?)
 }
 
+/// Phone: registers a computer of the same Vigil account on one server (admin binding), by the computer's
+/// Keel device key from the account vault, with no QR code. Same checks as `delegate_to_desktop`.
+pub fn delegate_to_key(binding_json: String, seed: Vec<u8>, desktop_key: String, name: String, platform: String) -> Result<String> {
+    let c = core()?;
+    let b = binding(&binding_json)?;
+    let desk = KeelKey::from_b64(&desktop_key)?;
+    vigil_core::pairing::check_desktop_platform(&platform)?;
+    let out = c.client.delegate(&b, &key(seed)?, &desk.to_b64(), &name, &platform)?;
+    let mut server = b.server.clone();
+    if let Some(s) = out.server.filter(|s| s.id == b.server.id) {
+        server.name = s.name;
+    }
+    let desk_binding = ServerBinding { url: b.url.clone(), keel_key: b.keel_key.clone(), server, device_id: out.device, role: Role::parse(&out.role)? };
+    let entry = HandoffEntry { binding: desk_binding, keel_sig: out.keel_sig.unwrap_or_default() };
+    Ok(serde_json::to_string(&entry)?)
+}
+
+/// Phone: seals hand-off entries for a computer of the same account (docs/account.md section 8.2),
+/// to its box key from the account vault.
+pub fn handoff_seal_box(desktop_key: String, box_key: String, bindings_json: Vec<String>) -> Result<Vec<u8>> {
+    let desk = KeelKey::from_b64(&desktop_key)?;
+    let bx = vigil_core::vault::parse_box_key(&box_key)?;
+    let servers = bindings_json.iter().map(|j| serde_json::from_str(j)).collect::<std::result::Result<Vec<HandoffEntry>, _>>()?;
+    Ok(vigil_core::handoff::seal_for_box(&HandoffBundle { v: 1, servers }, &desk, &bx)?)
+}
+
+/// Computer: opens a hand-off sealed to its account box key. Returns the binding JSONs to store.
+pub fn handoff_open_box(seed: Vec<u8>, box_secret: Vec<u8>, data: Vec<u8>) -> Result<Vec<String>> {
+    let c = core()?;
+    let desk = KeelKey::from_bytes(&key(seed)?.public_bytes())?;
+    let box_secret = Zeroizing::new(box_secret);
+    let own = vigil_core::vault::BoxKey::from_secret(&box_secret)?;
+    let bundle = vigil_core::handoff::open_from_box(&data, &desk, &own, c.allow_loopback_http)?;
+    bundle.servers.iter().map(|e| Ok(serde_json::to_string(&e.binding)?)).collect()
+}
+
 /// Phone: seals the hand-off entries for the LAN hand-off.
 pub fn handoff_seal(delegate_uri: String, bindings_json: Vec<String>) -> Result<Vec<u8>> {
     let o = DelegateOffer::parse(&delegate_uri)?;
     let servers = bindings_json.iter().map(|j| serde_json::from_str(j)).collect::<std::result::Result<Vec<HandoffEntry>, _>>()?;
     Ok(o.seal(&HandoffBundle { v: 1, servers })?)
+}
+
+// ---- Application updates (see vigil_core::update) -------------------------------------------------------
+
+/// Result of a check. `available` is false when this build is already the newest signed release.
+pub struct UpdateCheck {
+    pub available: bool,
+    pub version: String,
+    pub asset_name: Option<String>,
+    pub asset_size: u64,
+    /// GitHub release download URL of the asset (already restricted to this repository's releases).
+    pub download_url: Option<String>,
+    /// App Store / TestFlight page for iOS, when the release lists one.
+    pub store_url: Option<String>,
+    /// Raw signed manifest and its signature, handed back unchanged to `update_verify_download`.
+    pub manifest: Vec<u8>,
+    pub signature: String,
+}
+
+/// True when this build pins at least one release key (otherwise every update is refused).
+pub fn update_keys_pinned() -> bool {
+    !vigil_core::update::trusted_keys().is_empty()
+}
+
+/// Fetches the latest release and verifies its manifest signature, app, version and platform.
+pub fn update_check(current_version: String, platform: String) -> Result<UpdateCheck> {
+    use vigil_core::update as up;
+    let platform = up::Platform::parse(&platform)?;
+    let (release, manifest, signature) = up::net::fetch_latest()?;
+    let none = |version: String| UpdateCheck {
+        available: false,
+        version,
+        asset_name: None,
+        asset_size: 0,
+        download_url: None,
+        store_url: None,
+        manifest: Vec::new(),
+        signature: String::new(),
+    };
+    match up::evaluate(&manifest, &signature, &up::trusted_keys(), &current_version, platform)? {
+        None => Ok(none(current_version)),
+        Some((m, asset)) => {
+            let offer = up::offer(&release, &m, asset)?;
+            Ok(UpdateCheck {
+                available: true,
+                version: offer.version,
+                asset_name: offer.asset.as_ref().map(|a| a.name.clone()),
+                asset_size: offer.asset.as_ref().map(|a| a.size).unwrap_or(0),
+                download_url: offer.download_url,
+                store_url: offer.store_url,
+                manifest,
+                signature,
+            })
+        }
+    }
+}
+
+/// Re-verifies everything (signature, newer version, platform) and the downloaded file's size and SHA-256.
+/// Only after this returns Ok may the app install `path`.
+pub fn update_verify_download(manifest: Vec<u8>, signature: String, current_version: String, platform: String, path: String) -> Result<String> {
+    use vigil_core::update as up;
+    let platform = up::Platform::parse(&platform)?;
+    let asset = up::verify_download(&manifest, &signature, &up::trusted_keys(), &current_version, platform, std::path::Path::new(&path))?;
+    Ok(asset.name)
 }
 
 /// Desktop: opens a hand-off received on the LAN listener. Returns the binding JSONs to store.

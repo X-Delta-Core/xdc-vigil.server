@@ -1,11 +1,18 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:59a94e99004ef1f5 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'account/account_service.dart';
+import 'account/rust_account_api.dart';
 import 'app_state.dart';
 import 'core/core_factory.dart';
+import 'core/secure_store.dart';
 import 'core/vigil_core.dart';
 import 'screens/home_screen.dart';
 import 'theme.dart';
+import 'update/updater.dart';
 
 /// `flutter run --dart-define=VIGIL_DEMO=true` starts in demo mode (fake data, no network, no keystore).
 const bool demoFromBuild = bool.fromEnvironment('VIGIL_DEMO');
@@ -21,7 +28,25 @@ Future<void> main() async {
     core = await createCore(demo: true);
     startupError = 'Núcleo de segurança indisponível: $e';
   }
-  runApp(VigilApp(state: AppState(core), startupError: startupError));
+  final state = AppState(core);
+  if (!core.isDemo) {
+    try {
+      final store = SecureAccountStore(SecureStore());
+      final account = AccountService(
+        api: await RustAccountApi.create(),
+        store: store,
+        localServers: () => state.servers,
+        handoffKey: core.devicePublicKey,
+        openBrowser: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication).then((_) {}),
+        platform: platformName,
+      );
+      await account.load();
+      state.attachAccount(account, store);
+    } catch (_) {
+      // The account is optional: without it everything else keeps working.
+    }
+  }
+  runApp(VigilApp(state: state, startupError: startupError));
 }
 
 class VigilApp extends StatefulWidget {
@@ -37,7 +62,12 @@ class _VigilAppState extends State<VigilApp> {
   @override
   void initState() {
     super.initState();
-    widget.state.load();
+    widget.state.load().then((_) => widget.state.account?.syncSoon());
+    if (!widget.state.core.isDemo) {
+      // Tells a pending install script that this version started; then a quiet check for a newer release.
+      unawaited(Updater.markStarted());
+      unawaited(widget.state.updater.check());
+    }
   }
 
   @override

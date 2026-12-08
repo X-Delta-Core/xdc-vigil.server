@@ -1,10 +1,10 @@
 <p align="right">
 <img src="assets/v1/lang-en-on.svg" height="30" alt="English (this page)"/>
-<a href="pt-PT/README.md"><img src="assets/v1/lang-pt-PT.svg" height="30" alt="Português (summary)"/></a>
-<a href="pt-BR/README.md"><img src="assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil) (summary)"/></a>
-<a href="es/README.md"><img src="assets/v1/lang-es.svg" height="30" alt="Español (summary)"/></a>
-<a href="fr/README.md"><img src="assets/v1/lang-fr.svg" height="30" alt="Français (summary)"/></a>
-<a href="de/README.md"><img src="assets/v1/lang-de.svg" height="30" alt="Deutsch (summary)"/></a>
+<a href="pt-PT/prd.md"><img src="assets/v1/lang-pt-PT.svg" height="30" alt="Português"/></a>
+<a href="pt-BR/prd.md"><img src="assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil)"/></a>
+<a href="es/prd.md"><img src="assets/v1/lang-es.svg" height="30" alt="Español"/></a>
+<a href="fr/prd.md"><img src="assets/v1/lang-fr.svg" height="30" alt="Français"/></a>
+<a href="de/prd.md"><img src="assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
 </p>
 
 <img src="assets/v1/page-prd-en.svg" width="100%" alt="XDC Vigil · Product requirements — what Vigil must do. Problem, users, goals, features per platform and milestones."/>
@@ -14,10 +14,10 @@
 | | |
 |---|---|
 | **Product** | Vigil (XDC Vigil), by X Delta Core |
-| **Companion of** | XDC Keel, the management panel installed on each Linux server |
+| **Companion of** | [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server), the management panel installed on each Linux server |
 | **Status** | In development · version 0.1.0, unreleased |
 | **Sources** | Vigil functional and technical specification v2.2 (internal); [pairing protocol v1](https://github.com/X-Delta-Core/xdc-keel.server/blob/main/docs/vigil-pairing.md) (authoritative for pairing and the device API) |
-| **Related** | [Architecture](architecture.md) · [Design system](design-system.md) |
+| **Related** | [Architecture](architecture.md) · [Vigil account](account.md) · [Design system](design-system.md) |
 
 When this document and the pairing protocol disagree, the protocol wins: it is the contract both repositories implement. Items marked **v1** are covered by that contract today; items marked **needs protocol v2** are product requirements that the contract does not support yet.
 
@@ -42,7 +42,7 @@ Every user already runs **XDC Keel** on the servers they want to watch. Computer
 1. **Answer "is everything all right?" in one glance**, on the desktop and on the phone.
 2. **Tell the user when something fails**, without them having to look.
 3. **Let them act fast and safely**: open Keel, open a tunnel, restart a service, always confirmed on the device and audited in Keel.
-4. **Make adding a server impossible to do by mistake or by an attacker**: only by scanning the QR code shown in that server's own Keel, with password, 2FA and a human approval.
+4. **Make adding a server impossible to do by mistake or by an attacker**: only with a code shown in that server's own Keel (a QR code for a phone, or pasted text for a computer), with password, 2FA and a human approval.
 
 ### Non-goals
 - **Not a web dashboard or a cloud service.** Server data goes from the server to the user's devices. X Delta Core does not store it.
@@ -54,7 +54,7 @@ Every user already runs **XDC Keel** on the servers they want to watch. Computer
 
 1. **Security first.** Security is the architecture, not a feature. When a requirement conflicts with security, security wins and the requirement changes.
 2. **No new door on the server.** Vigil never asks the server to open a port for it.
-3. **Trust only from Keel, in front of a person.** QR code inside Keel, password, 2FA, and an administrator who approves the device.
+3. **Trust only from Keel, in front of a person.** A code shown inside Keel, password, 2FA, and an administrator who approves the device. The optional Vigil account never grants access to a server.
 4. **Keys stay on the device.** Each device has its own key pair, protected by the platform keystore. Keel stores public keys only.
 5. **Nothing changes without confirmation.** Every action is confirmed on the device, run by Keel and recorded in Keel's audit log.
 6. **Calm by default.** Grey when all is well. Nothing blinks without a reason.
@@ -69,7 +69,7 @@ The desktop answers the main question from the camera notch, in three levels of 
 |---|---|
 | **1 · Closed notch** | A black strip extends the notch to both sides. Left: one symbol per watched thing (dot = server, small square = published site, hollow dot = no contact, very small dot = maintenance). Right: open tunnels with the time left, and the fleet's availability ring. Grey when all is well, amber for a warning, coral for critical |
 | **2 · Hover** | A legend comes down with each symbol, its name and its state in one line ("admin.example.com · certificate expires in 6 d"). Footer: "Click to open · right-click for Settings" |
-| **3 · Click: the fleet drawer** | Header with a one-line summary and a Full / Light switch; every machine as three concentric rings (disk, memory, CPU) around its own image, the one needing attention larger and in the middle; a dashed slot to pair another; in Full mode, an indicator strip, cards for the top alert, the active tunnel and the latest activity; a search and command bar (`Ctrl+Alt+V` / `⌃⌥V`); the ring legend |
+| **3 · Click: the fleet drawer** | Header with a one-line summary and a Full / Light switch; every machine as three concentric rings (disk, memory, CPU) around its photo, the one needing attention larger and in the middle; a dashed slot to pair another; in Full mode, an indicator strip, cards for the top alert, the active tunnel and the latest activity; a search and command bar (`Ctrl+Alt+V` / `⌃⌥V`); the ring legend |
 
 Behaviour of states on the strip:
 
@@ -80,9 +80,9 @@ Behaviour of states on the strip:
 | Critical (service stopped, site down) | Coral, pulsing, and a message that stays until seen; also sent to the phone |
 | No contact | Hollow symbol and the time since the last contact |
 
-**Machine images.** Each machine has an image so it can be recognised at a glance: one of the library illustrations (laptop, Mac mini, desktop, rack server, VPS, board) or the user's own photo, cropped automatically. Vigil suggests an illustration from the detected hardware. Photos stay only on the user's devices, encrypted like the rest of the data.
+**Machine photos.** Each machine has a photo of its type so it can be recognised at a glance: Mac mini, Mac Studio, Mac Pro, iMac, MacBook, laptop, desktop, mini PC, Raspberry Pi, NAS, VPS, cloud, container, phone, or a generic server when the type is unknown. Keel detects the type (`server.hardware.kind`) and an administrator can correct it in Keel; Vigil follows what Keel reports and has no picker of its own. The photos ship with the app; no photo of the user's own machines is taken or sent.
 
-**Server page** (inside the drawer, with "‹ Fleet" to go back): rings and image, name, state, model and system, link type, uptime and temperature; primary actions **Open Keel**, **Tunnel…** and **Terminal** (admin); tabs:
+**Server page** (inside the drawer, with "‹ Fleet" to go back): rings and photo, name, state, model and system, link type, uptime and temperature; primary actions **Open Keel**, **Tunnel…** and **Terminal** (admin); tabs:
 
 | Tab | Content |
 |---|---|
@@ -105,6 +105,8 @@ Confirmations appear in the drawer itself ("Restart nginx on prod-web-01? It goe
 
 ### 5.2 Mobile: Android first, iOS later
 
+iOS needs version 15.5 or newer.
+
 | Tab | Content |
 |---|---|
 | **Fleet** | The fleet in one sentence, the server that needs attention in large rings, the others in small rings, the main indicators. Pull to refresh |
@@ -116,7 +118,7 @@ Confirmations appear in the drawer itself ("Restart nginx on prod-web-01? It goe
 
 **Platform extras:** home-screen widgets (read-only: state and number of alerts); app lock with biometrics or a PIN; push notifications without sensitive data in the text by default (**needs protocol v2**).
 
-The phone is the **only device that pairs with Keel directly**: it scans Keel's QR code, and it is the device that delegates servers to the user's desktops (section 6.3).
+The phone is the device that scans Keel's QR code and that delegates servers to the user's desktops (section 6.3). A desktop without a phone can pair directly with a code pasted from Keel (section 6.3).
 
 ### 5.3 Vigil agent: Macs and PCs without Keel (planned)
 
@@ -128,13 +130,13 @@ A light, signed and notarised agent (`.pkg` on macOS, `.msi` on Windows) for wor
 
 | # | Requirement |
 |---|---|
-| P1 | A server is added **only from a phone**, by scanning the QR code shown in that server's own Keel. There is no field for an address, IP, token or password, and no other path |
-| P2 | Keel shows the QR code only to a signed-in administrator who has just re-entered their password and, when enabled, their 2FA code, and who chose the device role |
-| P3 | The QR code is **single use** and valid for **120 seconds**. It carries the panel address, the token and **Keel's public identity key** |
-| P4 | The phone **pins Keel's key from the QR code** before any network traffic and verifies Keel's signature over the pairing transcript. A mismatch stops pairing, with no way to continue |
-| P5 | The phone creates its own **Ed25519** key pair; the private key is protected by the platform keystore and never leaves the device |
+| P1 | A server is added **only with a code shown in that server's own Keel**: scanned as a QR code by a phone, or pasted as text on a computer without a phone (contract section 1.1). There is no field for an address, IP, token or password, and no other path |
+| P2 | Keel shows the code only to a signed-in administrator who has just re-entered their password and their 2FA code, and who chose the device role. Keel refuses to create an offer while 2FA is off on that account |
+| P3 | The code is **single use** and valid for **120 seconds** (a code for a computer: **5 minutes**). It carries the panel address, the token and **Keel's public identity key** |
+| P4 | The device **pins Keel's key from the code** before any network traffic and verifies Keel's signature over the pairing transcript. A mismatch stops pairing, with no way to continue |
+| P5 | The device creates its own **Ed25519** key pair; the private key is protected by the platform keystore and never leaves the device |
 | P6 | Both screens show the same **6-digit code**. Pairing completes only after the administrator compares it and clicks **Approve** in Keel. Unapproved requests expire after **5 minutes** |
-| P7 | Keel stores only the device's public key, name, platform and role |
+| P7 | Keel stores the device's public key, name, platform and role, the account that paired it, the phone that delegated it (for a desktop), the panel address and when and from which IP it was last seen. Never a private key |
 | P8 | Every later request is **signed**, time-bound and single-use (section 10) |
 
 ### 6.2 What the user does
@@ -146,15 +148,31 @@ A light, signed and notarised agent (`.pkg` on macOS, `.msi` on Windows) for wor
 
 Target: from QR code to the first chart in **less than 60 seconds** (section 12).
 
-### 6.3 Desktop by delegation
+### 6.3 Desktop: by delegation or by code
 
-The desktop app never pairs with Keel directly. It shows its own QR code with its public key; the paired phone scans it and registers the desktop with Keel (`POST /api/vigil/v1/devices`, admin role). The desktop then receives the server binding from the phone over the local network, sealed with a secret shown only on the desktop screen, and proves Keel accepted it with a signed request. Keel signs each delegation, so the desktop only accepts servers that Keel itself authorised for its key (contract section 6.1). Phone and desktop must be on the same local network in v1.
+**By delegation.** The desktop shows its own QR code with its public key; the paired phone scans it and registers the desktop with Keel (`POST /api/vigil/v1/devices`, admin role). The desktop then receives the server binding from the phone over the local network, sealed with a secret shown only on the desktop screen, then makes its first signed request to that server. Keel signs each delegation, so the desktop only accepts servers that Keel itself authorised for its key (contract section 6.1). Phone and desktop must be on the same local network, unless both are in the same Vigil account: then the sealed hand-off goes through the account mailbox (section 6.5). Keel accepts at most 5 desktops per phone.
+
+**By code ("Adicionar com código").** For someone without a phone. In Keel, the administrator chooses a code for a computer (password and 2FA as always) and copies it; it is valid for **5 minutes** and single use, and it is a secret for that time. The desktop pastes it, pins Keel's key from it, claims as a computer and shows the 6-digit code; the administrator approves it in Keel. A desktop paired this way is a top-level device: it cannot delegate servers to other devices.
 
 Revoking a phone in Keel also revokes every desktop it delegated.
 
 ### 6.4 Losing a device
 
-The user revokes it in **Settings → Vigil** in Keel (or from another paired device, **needs protocol v2**). Its key stops being accepted at once. A device can also unpair itself (`DELETE /api/vigil/v1/devices/self`), after which it deletes its keys.
+The user revokes it in **Settings → Vigil** in Keel (or from another paired device, **needs protocol v2**). Its key stops being accepted at once. A device can also unpair itself from a server (`DELETE /api/vigil/v1/devices/self`), after which it removes that server's binding. The device key is shared by every server the device is paired with, so it stays until the app's data is erased.
+
+### 6.5 Vigil account (optional)
+
+The Vigil account keeps the same server list on all of a user's devices and carries the phone-to-computer hand-off without a shared network. The full design is in [account.md](account.md).
+
+| # | Requirement |
+|---|---|
+| A1 | The account is **optional**; every feature of Vigil works without it |
+| A2 | Sign-in with **Google** (system browser) or the **X Delta Core account** (e-mail, password and the two-step code when enabled). No other provider |
+| A3 | **Zero knowledge:** the server list is encrypted on the devices with a vault key the account server never sees |
+| A4 | A new device is **pending** until a trusted device approves it after the user compares the same **6-digit code** on both screens |
+| A5 | The account **never grants access to a server**: each device keeps its own Keel pairing and key, and Keel keys are never synced |
+| A6 | With the app open, a phone that is **Administrator** on a server delegates it to the account's computers and sends it through the account mailbox; servers where it is only Operator show on the computer as "abrir no telemóvel para autorizar" |
+| A7 | Revoking a device from the account rotates the vault key; losing every device loses the vault, and the app warns before starting a new, empty one |
 
 ## 7. Tunnels
 
@@ -186,7 +204,7 @@ All actions are **run by Keel**; Vigil only asks. Keel shows and records the res
 
 ## 9. Roles
 
-The role is chosen in Keel when the device is approved, and can be changed or revoked there at any time.
+The role is chosen in Keel when the pairing offer is made, and the device can be revoked there at any time. Keel has no way to change the role of a paired device: to change it, revoke the device and pair it again.
 
 | Capability | Operator | Admin |
 |---|:-:|:-:|
@@ -203,7 +221,7 @@ The specification also describes a **read-only** role (state and alerts only). P
 ### Security (first)
 - Pairing exactly as in section 6. Any failed check stops the flow; there is no "continue anyway".
 - Every request after pairing carries `X-Vigil-Device`, `X-Vigil-Time`, `X-Vigil-Nonce` and an Ed25519 `X-Vigil-Signature` over method, path, time, nonce and body hash. No bearer tokens.
-- HTTPS only; no redirects followed; responses capped in size.
+- HTTPS, except a panel on a private network address (for example `192.168.1.20` or `server.local`), which may use plain HTTP with a visible warning; no redirects followed; responses capped in size.
 - Passwords and 2FA codes travel to Keel and are never stored by Vigil.
 - Stored on the device, encrypted at rest: paired servers (address, pinned Keel key, device id, role), preferences, a cache of recent metrics. Never stored: passwords, 2FA codes, file contents, environment variables, database credentials.
 - App lock with biometrics or PIN; automatic lock after a period in the background (default 2 minutes, configurable).
@@ -226,6 +244,7 @@ The specification also describes a **read-only** role (state and alerts only). P
 
 ### Integrity of the code
 - Every source file carries an `XDC-SIG` signature line (`python scripts/sign.py`), checked in CI. Release builds are signed (and notarised on macOS).
+- **Updates** are installed only when signed with the X Delta Core release key pinned in the app, never to an older version, and only after every file is checked against the signed manifest. The user chooses when to install; a desktop update that does not start goes back to the previous version on its own. Android uses the system installer; iOS updates come from the App Store ([architecture](architecture.md#updates)).
 
 ## 11. Alerts
 
@@ -278,7 +297,7 @@ Adapted from the specification's delivery plan to the chosen stack (Flutter and 
 |---|---|---|
 | Notch on macOS | Apple has no official API for the notch | A borderless `NSPanel` above the menu bar, placed with the screen's auxiliary top areas; a capsule on screens without a notch |
 | Ed25519 and hardware keystores | The Secure Enclave signs with P-256 only; Ed25519 in Android Keystore depends on the device | The Ed25519 seed is sealed by the platform keystore and used only inside the Rust core to sign (see [architecture](architecture.md#keys-and-keystores)) |
-| Desktop delegation without a shared network | The hand-off needs phone and desktop on the same local network | Contract 6.1 covers the local case; a different network uses the v2 relay |
+| Desktop delegation without a shared network | The hand-off needs phone and desktop on the same local network | Contract 6.1 covers the local case; with the optional Vigil account the sealed hand-off travels through the account mailbox; a computer without a phone can pair with a code from Keel |
 | Response authenticity after pairing | v1 signs requests, not responses; responses rely on TLS | Proposed for v2: Keel signs responses with its identity key |
 | Self-signed panels | A panel with a self-signed certificate cannot be reached | Option for v2: carry a TLS key hash in the QR code |
 | App store review | Apps with a terminal and tunnels may be questioned | Terminal on the desktop only; on iOS, tunnels only for the in-app Keel view |

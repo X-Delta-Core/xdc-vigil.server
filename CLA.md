@@ -1,13 +1,17 @@
 <p align="right">
 <img src="docs/assets/v1/lang-en-on.svg" height="30" alt="English (this page)"/>
 <a href="docs/pt-PT/CLA.md"><img src="docs/assets/v1/lang-pt-PT.svg" height="30" alt="Português"/></a>
+<a href="docs/pt-BR/CLA.md"><img src="docs/assets/v1/lang-pt-BR.svg" height="30" alt="Português (Brasil)"/></a>
+<a href="docs/es/CLA.md"><img src="docs/assets/v1/lang-es.svg" height="30" alt="Español"/></a>
+<a href="docs/fr/CLA.md"><img src="docs/assets/v1/lang-fr.svg" height="30" alt="Français"/></a>
+<a href="docs/de/CLA.md"><img src="docs/assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
 </p>
 
 <img src="docs/assets/v1/page-cla-en.svg" width="100%" alt="XDC Vigil · CLA — contributor agreement. Sign it once, in the pull request itself."/>
 
 # Contributor License Agreement (CLA)
 
-You sign this when you open your first *pull request*, once, by commenting the sentence the bot shows.
+You sign this once, in your first *pull request*, with a comment saying that you have read and agree to this CLA.
 
 ## In plain English
 

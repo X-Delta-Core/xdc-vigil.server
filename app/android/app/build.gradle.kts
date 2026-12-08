@@ -31,13 +31,31 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    // Release APKs for the updater must always be signed with the same key, or Android refuses to replace the
+    // installed app. The release workflow provides it from GitHub secrets through these environment variables;
+    // without them (local builds) the debug key is used.
+    val keystore = System.getenv("VIGIL_ANDROID_KEYSTORE")
+    signingConfigs {
+        if (keystore != null && file(keystore).exists()) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("VIGIL_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("VIGIL_ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("VIGIL_ANDROID_KEY_PASSWORD")
+            }
         }
     }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+}
+
+dependencies {
+    // FileProvider, used to hand a verified update APK to the system installer.
+    implementation("androidx.core:core-ktx:1.13.1")
 }
 
 flutter {
