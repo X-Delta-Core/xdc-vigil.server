@@ -9,7 +9,10 @@ log=$(mktemp)
 "$@" 2>&1 | tee "$log"
 code=${PIPESTATUS[0]}
 if [ "$code" -ne 0 ]; then
-    tail -n 80 "$log" | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN{ORS="%0A"} {print}' > "$log.msg"
+    # GitHub cuts long annotations: error lines first (without warnings), then the end of the output.
+    { grep -iE 'error|failed|exception|expected|actual|cannot|could not|not found' "$log" | grep -viE 'warning|0 errors' | head -n 40
+      echo '----- end of output -----'
+      tail -n 25 "$log"; } | sed -e 's/%/%25/g' -e 's/\r//g' | cut -c1-300 | awk 'BEGIN{ORS="%0A"} {print}' > "$log.msg"
     echo "::error title=${title} (exit ${code})::$(cat "$log.msg")"
 fi
 rm -f "$log" "$log.msg"

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vigil/app_state.dart';
 import 'package:vigil/core/demo_core.dart';
+import 'package:vigil/desktop/desktop_window.dart';
 import 'package:vigil/desktop/notch_shell.dart';
 
 /// The desktop shell with the demo fleet. The native window channel is faked: it records the shapes the
@@ -14,6 +15,8 @@ void main() {
 
   setUp(() {
     calls.clear();
+    DesktopWindow.debugSupported = true;   // the CI runs these tests on Linux too
+    addTearDown(() => DesktopWindow.debugSupported = null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('xdc.vigil/window'),
       (call) async {

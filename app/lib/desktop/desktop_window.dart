@@ -14,7 +14,10 @@ class DesktopWindow {
   /// Fixed logical size of the window: the largest thing it shows (the 960 x 820 server page under the strip).
   static const Size size = Size(1000, 880);
 
-  static bool get supported => Platform.isWindows || Platform.isMacOS;
+  /// Tests set this to exercise the shell on any OS (the CI runs them on Linux); null = the real platform.
+  static bool? debugSupported;
+
+  static bool get supported => debugSupported ?? (Platform.isWindows || Platform.isMacOS);
 
   /// Places the window at the top centre of the primary display and limits what is drawn and clickable to
   /// [shapes] (window coordinates, logical pixels).

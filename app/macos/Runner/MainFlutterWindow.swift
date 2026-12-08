@@ -104,6 +104,9 @@ class MainFlutterWindow: NSWindow {
 
   /// Hardware notch of the main display, or (0, 0).
   private func notchSize() -> (Double, Double) {
+    // safeAreaInsets and the auxiliary top areas exist from macOS 12 (the first Macs with a notch); older systems
+    // have no notch, so they get the capsule.
+    guard #available(macOS 12.0, *) else { return (0, 0) }
     guard let screen = NSScreen.screens.first, screen.safeAreaInsets.top > 0,
           let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return (0, 0) }
     return (Double(screen.frame.width - left.width - right.width), Double(screen.safeAreaInsets.top))
@@ -131,11 +134,9 @@ class MainFlutterWindow: NSWindow {
   private func installStatusItem() {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     if let button = item.button {
-      let mark = (contentViewController as? FlutterViewController).flatMap { _ -> NSImage? in
-        let key = FlutterDartProject.lookupKey(forAsset: "assets/brand/vigil-mark.png")
-        return NSImage(contentsOf: Bundle.main.bundleURL.appendingPathComponent(key))
-          ?? NSImage(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/App.framework/Resources/flutter_assets/assets/brand/vigil-mark.png"))
-      }
+      // Flutter assets live inside App.framework in the app bundle.
+      let mark = NSImage(contentsOf: Bundle.main.bundleURL.appendingPathComponent(
+        "Contents/Frameworks/App.framework/Resources/flutter_assets/assets/brand/vigil-mark.png"))
       mark?.size = NSSize(width: 18, height: 18)
       button.image = mark
       button.toolTip = "Vigil"
