@@ -1,0 +1,158 @@
+// XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:7cf56f2e6e7c624c - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'models.dart';
+import 'vigil_core.dart';
+
+/// Demo mode for presentations and public screenshots. All data is fake, names end in `.example`,
+/// and nothing touches the network or the keystore.
+class DemoCore implements VigilCore {
+  DemoCore();
+
+  @override
+  bool get isDemo => true;
+
+  static String _binding(String id, String name, String role) => jsonEncode({
+        'url': 'https://$name.example',
+        'keel_key': 'DEMO-KEY-NOT-REAL-${id.toUpperCase()}',
+        'server': {'id': id, 'name': name, 'url': 'https://$name.example'},
+        'device_id': 'demo-device',
+        'role': role,
+      });
+
+  final List<PairedServer> _servers = [
+    PairedServer(bindingJson: _binding('s-demo-1', 'demo-web-01', 'admin'), kind: DeviceKind.rack),
+    PairedServer(bindingJson: _binding('s-demo-2', 'demo-api-eu', 'operator'), kind: DeviceKind.vps),
+    PairedServer(bindingJson: _binding('s-demo-3', 'demo-studio-mini', 'admin'), kind: DeviceKind.mini),
+    PairedServer(bindingJson: _binding('s-demo-4', 'demo-lab-board', 'operator'), kind: DeviceKind.board),
+  ];
+
+  static const _summaries = {
+    's-demo-1': (cpu: 23.0, mem: 41.0, disk: 58.0, up: 6, down: 0, alerts: 0, days: 41),
+    's-demo-2': (cpu: 64.0, mem: 72.0, disk: 86.0, up: 3, down: 0, alerts: 1, days: 12),
+    's-demo-3': (cpu: 12.0, mem: 33.0, disk: 22.0, up: 0, down: 0, alerts: 0, days: 3),
+    's-demo-4': (cpu: 91.0, mem: 88.0, disk: 47.0, up: 1, down: 1, alerts: 2, days: 77),
+  };
+
+  Future<void> _delay([int ms = 350]) => Future<void>.delayed(Duration(milliseconds: ms));
+
+  @override
+  Future<String> devicePublicKey() async => 'DEMO-DEVICE-KEY';
+
+  @override
+  Future<List<PairedServer>> loadServers() async => List.of(_servers);
+
+  @override
+  Future<void> saveServers(List<PairedServer> servers) async {
+    _servers
+      ..clear()
+      ..addAll(servers);
+  }
+
+  @override
+  Future<OfferInfo> inspectPairUri(String uri) async =>
+      const OfferInfo(url: 'https://demo-new.example', fingerprint: 'DEMO 0000 0000 0000 0000', plainHttp: false);
+
+  @override
+  Future<ClaimInfo> claim(String uri, {required String deviceName, required String platform}) async {
+    await _delay();
+    return const ClaimInfo(requestId: 'demo-request', sas: '482071', url: 'https://demo-new.example', keelKey: 'DEMO');
+  }
+
+  int _polls = 0;
+
+  @override
+  Future<PairPoll> pollStatus(ClaimInfo claim) async {
+    await _delay();
+    if (++_polls < 3) return const PairPoll(PairPhase.pending);
+    _polls = 0;
+    final server = PairedServer(bindingJson: _binding('s-demo-${_servers.length + 1}', 'demo-new', 'operator'));
+    return PairPoll(PairPhase.approved, server);
+  }
+
+  @override
+  Future<Summary> summary(PairedServer server) async {
+    await _delay(200);
+    final s = _summaries[server.id] ?? (cpu: 8.0, mem: 20.0, disk: 15.0, up: 0, down: 0, alerts: 0, days: 0);
+    return Summary(
+      name: server.name,
+      version: '1.0 (demo)',
+      os: 'Linux (demo)',
+      uptime: Duration(days: s.days, hours: 5),
+      cpu: s.cpu,
+      memory: Usage(s.mem * 0.16, 16),
+      disk: Usage(s.disk * 5, 500),
+      load: [s.cpu / 40, s.cpu / 45, s.cpu / 50],
+      rx: 1.2e6,
+      tx: 0.4e6,
+      sitesTotal: s.up + s.down,
+      sitesPublished: s.up,
+      alertsDanger: s.down,
+      alertsWarning: s.alerts - s.down,
+    );
+  }
+
+  @override
+  Future<List<Alert>> alerts(PairedServer server) async {
+    await _delay(200);
+    return switch (server.id) {
+      's-demo-2' => const [Alert(id: 'a1', level: 'warning', title: 'Disco a 86 %', detail: '/ em demo-api-eu')],
+      's-demo-4' => const [
+          Alert(id: 'a2', level: 'danger', title: 'Site em baixo', detail: 'lab.example não responde'),
+          Alert(id: 'a3', level: 'warning', title: 'CPU sob pressão', detail: '91 % há 15 min'),
+        ],
+      _ => const [],
+    };
+  }
+
+  @override
+  Future<Uri> dashboardLink(PairedServer server) async => Uri.parse('${server.url}/?demo=1');
+
+  DateTime? _tunnelUntil;
+  int _tunnelPolls = 0;
+
+  @override
+  Future<TunnelStatus> tunnelStatus(PairedServer server) async {
+    await _delay(200);
+    if (_tunnelUntil == null) return const TunnelStatus(TunnelPhase.closed);
+    if (++_tunnelPolls < 3) return const TunnelStatus(TunnelPhase.starting);
+    return TunnelStatus(TunnelPhase.open, 'https://demo-tunnel.example', _tunnelUntil);
+  }
+
+  @override
+  Future<TunnelStatus> startTunnel(PairedServer server, int minutes) async {
+    await _delay();
+    _tunnelUntil = DateTime.now().add(Duration(minutes: minutes));
+    _tunnelPolls = 0;
+    return const TunnelStatus(TunnelPhase.starting);
+  }
+
+  @override
+  Future<void> closeTunnel(PairedServer server) async {
+    await _delay();
+    _tunnelUntil = null;
+  }
+
+  @override
+  Future<void> unpair(PairedServer server) async {
+    _servers.removeWhere((s) => s.id == server.id);
+  }
+
+  @override
+  Future<String> delegateOfferUri({required String name, required String platform, required String host}) async =>
+      'vigil://delegate?v=1&demo=1';
+
+  @override
+  Future<DelegateTarget> inspectDelegateUri(String uri) async =>
+      const DelegateTarget(name: 'Demo PC', platform: 'windows', host: '192.168.0.10:40000');
+
+  @override
+  Future<String> delegateToDesktop(PairedServer server, String delegateUri) async => server.bindingJson;
+
+  @override
+  Future<Uint8List> sealHandoff(String delegateUri, List<String> desktopBindings) async => Uint8List(0);
+
+  @override
+  Future<List<PairedServer>> openHandoff(String delegateUri, Uint8List data) async => const [];
+}

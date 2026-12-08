@@ -1,0 +1,27 @@
+# XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:65cc25404e1e8911 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+name: vigil
+description: "XDC Vigil - your Keel servers at a glance, on desktop and phone."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.7.0
+  flutter: ">=3.29.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_rust_bridge: 2.11.1
+  flutter_secure_storage: ^9.2.4
+  flutter_svg: ^2.0.17
+  mobile_scanner: ^6.0.10
+  qr_flutter: ^4.1.0
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

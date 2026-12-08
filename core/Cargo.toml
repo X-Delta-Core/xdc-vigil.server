@@ -1,0 +1,42 @@
+# XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:5d92479cbfe2683d - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+[package]
+name = "vigil-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "XDC Vigil security core: device keys, Keel pairing, request signing, signed API client"
+repository = "https://github.com/X-Delta-Core/xdc-vigil.server"
+publish = false
+
+[lib]
+name = "vigil_core"
+path = "src/lib.rs"
+
+[features]
+default = ["net"]
+# Real HTTPS transport (reqwest + rustls). Without it the crate is pure logic and tests use a mock transport.
+net = ["dep:reqwest"]
+
+[dependencies]
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+ed25519-dalek = { version = "2.1", features = ["rand_core", "zeroize"] }
+hex = "0.4"
+hkdf = "0.12"
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2.5"
+thiserror = "1"
+url = "2.5"
+zeroize = { version = "1.7", features = ["zeroize_derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
