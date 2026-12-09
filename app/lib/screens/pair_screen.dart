@@ -187,7 +187,7 @@ class _PairScreenState extends State<PairScreen> {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.muted)),
               SizedBox(width: 12),
-              Text('A aguardar confirmação…'),
+              Flexible(child: Text('A aguardar confirmação…', overflow: TextOverflow.ellipsis)),
             ]),
           ),
         ],

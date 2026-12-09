@@ -233,10 +233,16 @@ impl<T: Transport> KeelClient<T> {
 
     /// One-time sign-in link for the Keel dashboard (`{"path", "url", "expires"}`).
     ///
-    /// The link opened is always `<base><path>` where `path` is a Keel one-time path and `base` is either the
-    /// panel URL from the QR code or the URL of the currently open Keel tunnel (confirmed with a second signed
-    /// request). Anything else is refused, so a bad response cannot send the browser elsewhere.
+    /// The dashboard opens only through this server's own tunnel, never on the panel address (a private or
+    /// Tailscale IP): the tunnel state is read first (signed) and, when it is not open, `Error::TunnelClosed` is
+    /// returned before a one-time link is even requested. The link opened is always `<tunnel url><path>` where
+    /// `path` is a Keel one-time path; a `url` in Keel's answer must be on that same tunnel. Anything else is
+    /// refused, so a bad response cannot send the browser elsewhere.
     pub fn dashboard(&self, binding: &ServerBinding, device: &DeviceKey) -> Result<DashboardLink> {
+        let base = match self.tunnel_state(binding, device)? {
+            TunnelState::Open { url, .. } => url.trim_end_matches('/').to_owned(),
+            _ => return Err(Error::TunnelClosed),
+        };
         let raw = self.signed_api(binding, device, "POST", "/api/vigil/v1/dashboard", b"{}".to_vec())?;
         let v: Value = serde_json::from_slice(&raw).map_err(|_| Error::BadResponse("dashboard"))?;
         let path = v.get("path").and_then(Value::as_str).ok_or(Error::BadResponse("dashboard"))?;
@@ -245,24 +251,15 @@ impl<T: Transport> KeelClient<T> {
             return Err(Error::BadResponse("dashboard path"));
         }
         let expires = v.get("expires").and_then(Value::as_f64).unwrap_or(0.0);
-        let panel = Url::parse(&binding.url).map_err(|_| Error::BadResponse("dashboard"))?;
-        let base = match v.get("url").and_then(Value::as_str) {
-            None => binding.url.clone(),
-            Some(full) => {
-                let base = full.strip_suffix(path).ok_or(Error::BadResponse("dashboard url"))?;
-                let parsed = Url::parse(base).map_err(|_| Error::BadResponse("dashboard url"))?;
-                if parsed.origin() == panel.origin() {
-                    binding.url.clone()
-                } else {
-                    // Must be the open tunnel, over https.
-                    match self.tunnel_state(binding, device)? {
-                        TunnelState::Open { url, .. } if url.trim_end_matches('/') == base && parsed.scheme() == "https" => base.to_owned(),
-                        _ => return Err(Error::BadResponse("dashboard link is not on the panel or its tunnel")),
-                    }
-                }
+        if let Some(full) = v.get("url").and_then(Value::as_str) {
+            // Keel may name the address it expects; it must be this tunnel (an older Keel names the panel).
+            let named = full.strip_suffix(path).ok_or(Error::BadResponse("dashboard url"))?.trim_end_matches('/');
+            let panel = binding.url.trim_end_matches('/');
+            if named != base && named != panel {
+                return Err(Error::BadResponse("dashboard link is not on this server's tunnel"));
             }
-        };
-        let url = format!("{}{}", base.trim_end_matches('/'), path);
+        }
+        let url = format!("{base}{path}");
         let check = Url::parse(&url).map_err(|_| Error::BadResponse("dashboard url"))?;
         if !check.username().is_empty() || check.password().is_some() || check.query().is_some() || check.fragment().is_some() {
             return Err(Error::BadResponse("dashboard url"));
@@ -540,27 +537,38 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_link_must_stay_on_panel_or_tunnel() {
+    fn dashboard_link_opens_only_on_the_open_tunnel() {
         let (keel, device) = keys();
         let mock = Mock::default();
         let client = KeelClient::new(&mock, false);
         let b = binding(Role::Operator, &keel);
+        const TUNNEL: &str = r#"{"state":"open","url":"https://a-b.trycloudflare.com/","expires":2}"#;
 
+        // Tunnel closed: refused before any one-time link is minted.
+        mock.answer(200, r#"{"state":"closed"}"#);
+        assert_eq!(client.dashboard(&b, &device).unwrap_err(), Error::TunnelClosed);
+        assert_eq!(mock.sent.borrow().len(), 1);
+        mock.answer(200, r#"{"state":"starting"}"#);
+        assert_eq!(client.dashboard(&b, &device).unwrap_err(), Error::TunnelClosed);
+
+        // Open tunnel: the link is always on the tunnel, even when Keel names the panel (private IP).
+        mock.answer(200, TUNNEL);
         mock.answer(200, &format!(r#"{{"path":"{OPEN}","url":"https://example.test/keel{OPEN}","expires":1}}"#));
-        assert_eq!(client.dashboard(&b, &device).unwrap().url, format!("https://example.test/keel{OPEN}"));
-
-        mock.answer(200, &format!(r#"{{"path":"{OPEN}","url":null,"expires":1}}"#));
-        assert_eq!(client.dashboard(&b, &device).unwrap().url, format!("https://example.test/keel{OPEN}"));
-
-        // Tunnel URL accepted only when GET /v1/tunnel confirms it is the open tunnel.
-        mock.answer(200, &format!(r#"{{"path":"{OPEN}","url":"https://a-b.trycloudflare.com{OPEN}","expires":1}}"#));
-        mock.answer(200, r#"{"state":"open","url":"https://a-b.trycloudflare.com","expires":2}"#);
         assert_eq!(client.dashboard(&b, &device).unwrap().url, format!("https://a-b.trycloudflare.com{OPEN}"));
 
+        mock.answer(200, TUNNEL);
+        mock.answer(200, &format!(r#"{{"path":"{OPEN}","url":null,"expires":1}}"#));
+        assert_eq!(client.dashboard(&b, &device).unwrap().url, format!("https://a-b.trycloudflare.com{OPEN}"));
+
+        mock.answer(200, TUNNEL);
+        mock.answer(200, &format!(r#"{{"path":"{OPEN}","url":"https://a-b.trycloudflare.com{OPEN}","expires":1}}"#));
+        assert_eq!(client.dashboard(&b, &device).unwrap().url, format!("https://a-b.trycloudflare.com{OPEN}"));
+
+        mock.answer(200, TUNNEL);
         mock.answer(200, &format!(r#"{{"path":"{OPEN}","url":"https://evil.test{OPEN}","expires":1}}"#));
-        mock.answer(200, r#"{"state":"open","url":"https://a-b.trycloudflare.com","expires":2}"#);
         assert!(client.dashboard(&b, &device).is_err());
 
+        mock.answer(200, TUNNEL);
         mock.answer(200, r#"{"path":"/elsewhere/abcdefghijklmnopqrstuvwxyz","url":null,"expires":1}"#);
         assert!(client.dashboard(&b, &device).is_err());
     }

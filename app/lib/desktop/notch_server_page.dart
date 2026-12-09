@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
+import '../core/keel_access.dart';
 import '../core/models.dart';
+import '../core/vigil_core.dart' show NetworkKind;
 import '../theme.dart';
 import '../widgets/device_image.dart';
 import '../widgets/private_network.dart';
@@ -89,12 +91,20 @@ class _NotchServerPageState extends State<NotchServerPage> {
     }
   }
 
+  /// The dashboard of exactly this server, always through this server's tunnel (opened first if needed).
   Future<void> _openKeel() => _run(() async {
         final core = AppScope.read(context).core;
-        if (core.isDemo) throw Exception('Em modo demonstração o Keel não é aberto.');
-        final link = await core.dashboardLink(s);
+        _tunnelPoll?.cancel();
+        final wasOpen = _tunnel.phase == TunnelPhase.open;
+        final link = await keelLinkThroughTunnel(core, s, onTunnel: (t) {
+          if (mounted) setState(() => _tunnel = t);
+        });
         await launchUrl(link, mode: LaunchMode.externalApplication);
-        if (mounted) _say('Keel a abrir no browser, com uma ligação de uso único.');
+        if (mounted) {
+          _say(wasOpen
+              ? 'Keel de ${s.name} a abrir no browser, pelo túnel, com uma ligação de uso único.'
+              : 'Túnel de ${s.name} aberto por $keelTunnelMinutes min. Keel a abrir no browser.');
+        }
       });
 
   /// After POST /v1/tunnel Keel answers `starting`; poll every 2 s for up to 90 s (contract section 6).
@@ -201,13 +211,26 @@ class _NotchServerPageState extends State<NotchServerPage> {
                 SizedBox(
                   height: 46,
                   child: FilledButton.icon(
-                    onPressed: _busy ? null : _openKeel,
+                    onPressed: _busy || (!s.isAdmin && _tunnel.phase != TunnelPhase.open) ? null : _openKeel,
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
-                    icon: const Icon(Icons.lock_outline, size: 16),
-                    label: const Text('Abrir Keel', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
+                    icon: _busy && _tunnel.phase == TunnelPhase.starting
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.background))
+                        : const Icon(Icons.lock_outline, size: 16),
+                    label: Text(_busy && _tunnel.phase == TunnelPhase.starting ? 'A abrir o túnel…' : 'Abrir Keel',
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 5),
+                Text(
+                  switch (_tunnel.phase) {
+                    TunnelPhase.open => 'pelo túnel · aberto${_tunnel.expires == null ? '' : ' até ${_hm(_tunnel.expires!)}'}',
+                    TunnelPhase.starting => 'túnel a abrir…',
+                    TunnelPhase.closed => s.isAdmin ? 'abre o túnel deste servidor ($keelTunnelMinutes min)' : 'túnel fechado · só um administrador o abre',
+                  },
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontFamily: monoFamily, fontSize: 11, color: _tunnel.phase == TunnelPhase.open ? VigilColors.gold : VigilColors.muted),
+                ),
+                const SizedBox(height: 6),
                 Row(children: [
                   if (s.isAdmin)
                     Expanded(
@@ -274,6 +297,8 @@ class _NotchServerPageState extends State<NotchServerPage> {
       ),
     );
   }
+
+  static String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   static String _ago(Duration d) => d.inDays > 0 ? '${d.inDays} d' : (d.inHours > 0 ? '${d.inHours} h' : '${d.inMinutes} min');
 }
@@ -449,25 +474,55 @@ class _Access extends StatelessWidget {
   final TunnelStatus tunnel;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: _card(),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(server.isAdmin ? 'Este computador é Administrador neste servidor.' : 'Este computador é Operador neste servidor.',
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text(
-            switch (tunnel.phase) {
-              TunnelPhase.open => 'Túnel aberto${tunnel.expires == null ? '' : ' até ${tunnel.expires!.hour.toString().padLeft(2, '0')}:${tunnel.expires!.minute.toString().padLeft(2, '0')}'}.',
-              TunnelPhase.starting => 'O túnel está a abrir.',
-              TunnelPhase.closed => 'Sem túnel aberto. «Abrir Keel» dá uma ligação de uso único no browser.',
-            },
-            style: const TextStyle(fontSize: 13, color: NotchColors.soft),
-          ),
-          const SizedBox(height: 6),
-          Text('Endereço privado: ${Uri.parse(server.url).host}', style: const TextStyle(fontFamily: monoFamily, fontSize: 12, color: VigilColors.muted)),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final kind = state.core.networkKind(server.url);
+    String hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    Widget row(String k, String v, {Color? colour, bool mono = false}) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: NotchColors.rowLine))),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 150, child: Text(k, style: const TextStyle(fontSize: 13, color: VigilColors.muted))),
+            Expanded(
+              child: Text(v,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: colour, fontFamily: mono ? monoFamily : null)),
+            ),
+          ]),
+        );
+    final tunnelText = switch (tunnel.phase) {
+      TunnelPhase.open => 'Aberto${tunnel.expires == null ? '' : ' até ${hm(tunnel.expires!)}'}',
+      TunnelPhase.starting => 'A abrir…',
+      TunnelPhase.closed => 'Fechado',
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
+      decoration: _card(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        row('Papel deste computador', server.isAdmin ? 'Administrador' : 'Operador'),
+        row('Endereço do painel', Uri.parse(server.url).host, mono: true),
+        row(
+          'Rede',
+          switch (kind) {
+            NetworkKind.tailscale => 'Tailscale (rede privada)',
+            NetworkKind.private => 'Rede local privada',
+            NetworkKind.public => 'Internet (HTTPS)',
+          },
+        ),
+        row('Túnel', tunnelText, colour: tunnel.phase == TunnelPhase.open ? VigilColors.gold : null),
+        if (tunnel.phase == TunnelPhase.open && tunnel.url != null) row('Endereço do túnel', Uri.parse(tunnel.url!).host, mono: true),
+        row('Ligação ao servidor', 'Assinada por dispositivo (Ed25519); a chave fica só neste computador'),
+        const SizedBox(height: 10),
+        Text(
+          server.isAdmin
+              ? 'O dashboard Keel abre sempre pelo túnel deste servidor, nunca pelo endereço privado. «Abrir Keel» abre o túnel '
+                  'por $keelTunnelMinutes min quando está fechado e entra com uma ligação de uso único.'
+              : 'O dashboard Keel abre sempre pelo túnel deste servidor, nunca pelo endereço privado. Como operador, este '
+                  'computador não abre túneis: quando um administrador o abrir, «Abrir Keel» fica disponível.',
+          style: const TextStyle(fontSize: 12.5, color: NotchColors.soft, height: 1.4),
+        ),
+      ]),
+    );
+  }
 }
 
 class _ConfirmBar extends StatelessWidget {

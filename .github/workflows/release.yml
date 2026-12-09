@@ -75,7 +75,7 @@ jobs:
           HAS_RELEASE_KEY: ${{ secrets.VIGIL_RELEASE_KEY != '' }}
         run: |
           pub=$(sed -n 's/^version:[[:space:]]*\([0-9.]*\).*/\1/p' app/pubspec.yaml)
-          dart=$(sed -n "s/.*appVersion = '\([0-9.]*\)'.*/\1/p" app/lib/version.dart)
+          dart=$(sed -n "s/.*baseVersion = '\([0-9.]*\)'.*/\1/p" app/lib/version.dart)
           echo "pubspec=$pub version.dart=$dart"
           test -n "$pub" && test "$pub" = "$dart"
           pinned=$(python3 - <<'EOF'
@@ -91,11 +91,14 @@ jobs:
             test "${tag#v}" = "$pub" || { echo "Tag $tag does not match pubspec $pub"; exit 1; }
             # Signed releases are unchanged: they need the release key and a pinned public key.
             test "$signed" = true || { echo 'A tagged release needs VIGIL_RELEASE_KEY and a key in RELEASE_KEYS (core/src/update.rs).'; exit 1; }
+            version="$pub"
           else
-            tag="v$pub-proto.$GITHUB_RUN_NUMBER"; channel=prototype
+            # Every push to main is a newer version (MAJOR.MINOR.<run number>), so installed apps update to it.
+            version="${pub%.*}.$GITHUB_RUN_NUMBER"
+            tag="v$version-proto.$GITHUB_RUN_NUMBER"; channel=prototype
           fi
-          echo "tag=$tag channel=$channel signed=$signed"
-          { echo "version=$pub"; echo "tag=$tag"; echo "channel=$channel"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
+          echo "version=$version tag=$tag channel=$channel signed=$signed"
+          { echo "version=$version"; echo "tag=$tag"; echo "channel=$channel"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
 
   windows:
     needs: preflight
@@ -117,7 +120,7 @@ jobs:
       - run: flutter pub get
       - run: flutter_rust_bridge_codegen generate
       # Tests run in flutter.yml on the same push; the release only builds and packages.
-      - run: bash ../scripts/ci-annotate.sh 'flutter build windows' flutter build windows --release
+      - run: bash ../scripts/ci-annotate.sh 'flutter build windows' flutter build windows --release --build-name=${{ needs.preflight.outputs.version }} --build-number=${{ github.run_number }} --dart-define=VIGIL_VERSION=${{ needs.preflight.outputs.version }}
         shell: bash
       - name: Authenticode certificate (optional)
         id: cert
@@ -188,7 +191,7 @@ jobs:
       - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
       - run: flutter pub get
       - run: flutter_rust_bridge_codegen generate
-      - run: bash ../scripts/ci-annotate.sh 'flutter build macos' flutter build macos --release
+      - run: bash ../scripts/ci-annotate.sh 'flutter build macos' flutter build macos --release --build-name=${{ needs.preflight.outputs.version }} --build-number=${{ github.run_number }} --dart-define=VIGIL_VERSION=${{ needs.preflight.outputs.version }}
         shell: bash
       - name: Developer ID signing and notarization (optional)
         env:
@@ -303,7 +306,7 @@ jobs:
           VIGIL_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           VIGIL_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release
+          flutter build apk --release --build-name=${{ needs.preflight.outputs.version }} --build-number=${{ github.run_number }} --dart-define=VIGIL_VERSION=${{ needs.preflight.outputs.version }}
           cp build/app/outputs/flutter-apk/app-release.apk ../vigil-android.apk
           rm -f "$RUNNER_TEMP/vigil-release.jks"
       - uses: actions/upload-artifact@v5

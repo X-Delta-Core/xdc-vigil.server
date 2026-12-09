@@ -87,7 +87,7 @@ def app_version() -> str:
     pubspec = (ROOT / 'app' / 'pubspec.yaml').read_text(encoding='utf-8')
     m = re.search(r'^version:\s*([0-9.]+)', pubspec, re.M)
     dart = (ROOT / 'app' / 'lib' / 'version.dart').read_text(encoding='utf-8')
-    d = re.search(r"appVersion = '([0-9.]+)'", dart)
+    d = re.search(r"baseVersion = '([0-9.]+)'", dart)
     if not m or not d or m.group(1) != d.group(1):
         raise SystemExit('app/pubspec.yaml and app/lib/version.dart disagree on the version')
     return m.group(1)
@@ -128,8 +128,15 @@ def sign(dist: str, version: str, ios_url: str | None, key_file: str | None,
         raise SystemExit(f'Bad tag {tag!r} for version {version}')
     if not VERSION.match(version):
         raise SystemExit(f'Bad version {version!r}: expected MAJOR.MINOR.PATCH')
-    if version != app_version():
-        raise SystemExit(f'Version {version} does not match app/pubspec.yaml ({app_version()})')
+    base = app_version()
+    if channel == 'prototype':
+        # Prototypes are MAJOR.MINOR.<run number> of the pubspec version: always increasing, so apps update.
+        bmaj, bmin, bpat = (int(x) for x in base.split('.'))
+        vmaj, vmin, vpat = (int(x) for x in version.split('.'))
+        if (vmaj, vmin) != (bmaj, bmin) or vpat < bpat:
+            raise SystemExit(f'Prototype version {version} must be {bmaj}.{bmin}.<run number> (pubspec {base})')
+    elif version != base:
+        raise SystemExit(f'Version {version} does not match app/pubspec.yaml ({base})')
     if ios_url and not re.match(r'^https://(apps|testflight)\.apple\.com/', ios_url):
         raise SystemExit('--ios-url must be an https App Store or TestFlight link')
     assets = []

@@ -248,6 +248,17 @@ pub fn handoff_open_box(seed: Vec<u8>, box_secret: Vec<u8>, data: Vec<u8>) -> Re
     bundle.servers.iter().map(|e| Ok(serde_json::to_string(&e.binding)?)).collect()
 }
 
+/// Linked phone and computer: seals a small JSON object with the code's secret (`reply` = computer to phone).
+pub fn link_message_seal(delegate_uri: String, json: String, reply: bool) -> Result<Vec<u8>> {
+    Ok(DelegateOffer::parse(&delegate_uri)?.seal_message(json.as_bytes(), reply)?)
+}
+
+/// Opens a link message sealed with the code's secret; returns the JSON text.
+pub fn link_message_open(delegate_uri: String, data: Vec<u8>, reply: bool) -> Result<String> {
+    let plain = DelegateOffer::parse(&delegate_uri)?.open_message(&data, reply)?;
+    String::from_utf8(plain).map_err(|_| anyhow::anyhow!("message is not UTF-8"))
+}
+
 /// Phone: seals the hand-off entries for the LAN hand-off.
 pub fn handoff_seal(delegate_uri: String, bindings_json: Vec<String>) -> Result<Vec<u8>> {
     let o = DelegateOffer::parse(&delegate_uri)?;

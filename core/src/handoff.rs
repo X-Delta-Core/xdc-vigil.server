@@ -59,19 +59,34 @@ impl std::fmt::Debug for DelegateOffer {
     }
 }
 
-fn check_host(host: &str) -> Result<()> {
+/// Most addresses a desktop lists (`h` is `host:port[,host:port...]`: its LAN and Tailscale addresses).
+pub const MAX_HOSTS: usize = 4;
+
+fn check_one_host(host: &str) -> Result<()> {
     let (addr, port) = host.rsplit_once(':').ok_or(Error::InvalidQr("host"))?;
     let port: u16 = port.parse().map_err(|_| Error::InvalidQr("host"))?;
     let ip: std::net::IpAddr = addr.trim_start_matches('[').trim_end_matches(']').parse().map_err(|_| Error::InvalidQr("host"))?;
-    // Private or link-local LAN addresses only: the hand-off must never be sent to the internet.
+    // Private networks only (LAN, link-local, loopback, Tailscale 100.64.0.0/10 and ULA, which includes
+    // Tailscale's fd7a:115c:a1e0::/48): the hand-off must never be sent to the internet.
     let private = match ip {
-        std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_link_local() || v4.is_loopback(),
+        std::net::IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_private() || v4.is_link_local() || v4.is_loopback() || (o[0] == 100 && (o[1] & 0xc0) == 64)
+        }
         std::net::IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80,
     };
     if port == 0 || !private {
         return Err(Error::InvalidQr("host"));
     }
     Ok(())
+}
+
+fn check_host(host: &str) -> Result<()> {
+    let hosts: Vec<&str> = host.split(',').collect();
+    if hosts.is_empty() || hosts.len() > MAX_HOSTS {
+        return Err(Error::InvalidQr("host"));
+    }
+    hosts.into_iter().try_for_each(check_one_host)
 }
 
 impl DelegateOffer {
@@ -138,6 +153,38 @@ impl DelegateOffer {
         Ok(out)
     }
 
+    fn message_cipher(&self) -> Result<ChaCha20Poly1305> {
+        let hk = Hkdf::<Sha256>::new(None, self.secret.as_slice());
+        let mut info = LINK_MESSAGE_LABEL.to_vec();
+        info.extend_from_slice(&self.desktop_key.to_bytes());
+        let mut key = Zeroizing::new([0u8; 32]);
+        hk.expand(&info, &mut key[..]).map_err(|_| Error::Seal)?;
+        Ok(ChaCha20Poly1305::new(Key::from_slice(&key[..])))
+    }
+
+    /// Linked phone and computer: seals a small JSON object (sync request or reply). A different key from the
+    /// hand-off bundle (HKDF label), so a message can never be taken for a bundle or the other way round.
+    /// `reply` selects the direction, so a request cannot be reflected back as a reply.
+    pub fn seal_message(&self, json: &[u8], reply: bool) -> Result<Vec<u8>> {
+        check_message(json)?;
+        let mut nonce = [0u8; 12];
+        OsRng.try_fill_bytes(&mut nonce).map_err(|_| Error::Random)?;
+        let aad = message_aad(&self.desktop_key, reply);
+        let sealed = self.message_cipher()?.encrypt(Nonce::from_slice(&nonce), Payload { msg: json, aad: &aad }).map_err(|_| Error::Seal)?;
+        Ok([nonce.as_slice(), &sealed].concat())
+    }
+
+    pub fn open_message(&self, data: &[u8], reply: bool) -> Result<Vec<u8>> {
+        if data.len() < 12 + 16 || data.len() > MAX_MESSAGE_BYTES + 28 {
+            return Err(Error::Seal);
+        }
+        let (nonce, sealed) = data.split_at(12);
+        let aad = message_aad(&self.desktop_key, reply);
+        let plain = self.message_cipher()?.decrypt(Nonce::from_slice(nonce), Payload { msg: sealed, aad: &aad }).map_err(|_| Error::Seal)?;
+        check_message(&plain)?;
+        Ok(plain)
+    }
+
     /// Desktop side: opens and validates a bundle. Any failure rejects the whole bundle.
     pub fn open(&self, data: &[u8], allow_loopback_http: bool) -> Result<HandoffBundle> {
         if data.len() < 12 + 16 || data.len() > MAX_BUNDLE_BYTES {
@@ -147,6 +194,26 @@ impl DelegateOffer {
         let aad = self.desktop_key.to_bytes();
         let plain = Zeroizing::new(self.cipher()?.decrypt(Nonce::from_slice(nonce), Payload { msg: sealed, aad: &aad }).map_err(|_| Error::Seal)?);
         check_bundle(&plain, &self.desktop_key, allow_loopback_http)
+    }
+}
+
+pub const LINK_MESSAGE_LABEL: &[u8] = b"XDC-VIGIL-LINK-MSG-v1";
+pub const MAX_MESSAGE_BYTES: usize = 16 * 1024;
+
+fn message_aad(desktop_key: &KeelKey, reply: bool) -> Vec<u8> {
+    let mut aad = desktop_key.to_bytes().to_vec();
+    aad.push(if reply { b'R' } else { b'Q' });
+    aad
+}
+
+/// A link message is a JSON object of at most 16 KiB.
+fn check_message(json: &[u8]) -> Result<()> {
+    if json.len() > MAX_MESSAGE_BYTES {
+        return Err(Error::InvalidInput("message too large"));
+    }
+    match serde_json::from_slice::<serde_json::Value>(json) {
+        Ok(serde_json::Value::Object(_)) => Ok(()),
+        _ => Err(Error::InvalidInput("message")),
     }
 }
 
@@ -351,6 +418,32 @@ mod tests {
         assert!(DelegateOffer::parse(&public).is_err());
         let phone = o.to_uri().replace("&p=windows", "&p=android");
         assert!(DelegateOffer::parse(&phone).is_err());
+    }
+
+    #[test]
+    fn link_messages() {
+        let o = offer();
+        let q = o.seal_message(br#"{"v":1,"remove":[]}"#, false).unwrap();
+        assert_eq!(o.open_message(&q, false).unwrap(), br#"{"v":1,"remove":[]}"#.to_vec());
+        // A request is not a reply, and neither is a hand-off bundle.
+        assert_eq!(o.open_message(&q, true).unwrap_err(), Error::Seal);
+        assert!(o.open(&q, false).is_err());
+        assert!(o.open_message(&o.seal(&bundle()).unwrap(), false).is_err());
+        // Another code cannot open it; only JSON objects are sealed.
+        assert!(offer().open_message(&q, false).is_err());
+        assert!(o.seal_message(b"[1]", false).is_err());
+        assert!(o.seal_message(&vec![b' '; MAX_MESSAGE_BYTES + 1], false).is_err());
+    }
+
+    #[test]
+    fn host_lists_and_tailscale_addresses() {
+        assert!(check_host("192.168.1.20:47390,100.101.102.103:47390").is_ok());
+        assert!(check_host("[fd7a:115c:a1e0::1]:47390").is_ok());
+        assert!(check_host("100.63.0.1:47390").is_err());
+        assert!(check_host("100.128.0.1:47390").is_err());
+        assert!(check_host("192.168.1.20:47390,8.8.8.8:47390").is_err());
+        assert!(check_host("10.0.0.1:1,10.0.0.2:1,10.0.0.3:1,10.0.0.4:1,10.0.0.5:1").is_err());
+        assert!(check_host("").is_err());
     }
 
     #[test]

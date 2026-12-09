@@ -9,7 +9,6 @@ import '../core/models.dart';
 import '../theme.dart';
 import '../widgets/pair_chrome.dart';
 import '../widgets/rings.dart';
-import 'account_screen.dart' show defaultDeviceName;
 
 /// "Adicionar com código": pairs this computer with a server without a phone (contract section 1.1).
 ///
@@ -145,7 +144,7 @@ class _DesktopCodeScreenState extends State<DesktopCodeScreen> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.muted)),
                 SizedBox(width: 12),
-                Text('A aguardar confirmação…'),
+                Flexible(child: Text('A aguardar confirmação…', overflow: TextOverflow.ellipsis)),
               ]),
             ),
           ]),

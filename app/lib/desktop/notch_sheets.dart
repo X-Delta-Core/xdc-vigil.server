@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import '../screens/account_screen.dart';
-import '../screens/desktop_add_screen.dart';
 import '../screens/desktop_code_screen.dart';
 import '../theme.dart';
 import '../update/update_banner.dart';
@@ -15,10 +13,11 @@ import '../widgets/private_network.dart';
 import 'desktop_window.dart';
 import 'notch_shell.dart' show reasonFor;
 import 'notch_style.dart';
+import 'phone_link_page.dart';
 
-enum NotchSheetKind { add, account, settings, analysis }
+enum NotchSheetKind { add, phone, settings, analysis }
 
-/// A compact sheet inside the drawer (no separate window): pairing, account, settings, fleet analysis.
+/// A compact sheet inside the drawer (no separate window): pairing, phone link, settings, fleet analysis.
 /// Pages pushed inside it (the pairing steps) stay inside it.
 class NotchSheet extends StatelessWidget {
   const NotchSheet({super.key, required this.kind, required this.onClose, required this.onQuit});
@@ -28,7 +27,7 @@ class NotchSheet extends StatelessWidget {
 
   String get _title => switch (kind) {
         NotchSheetKind.add => 'Adicionar servidor',
-        NotchSheetKind.account => 'Conta Vigil',
+        NotchSheetKind.phone => 'Ligar telemóvel',
         NotchSheetKind.settings => 'Definições',
         NotchSheetKind.analysis => 'Análise da frota',
       };
@@ -57,7 +56,7 @@ class NotchSheet extends StatelessWidget {
                 onGenerateRoute: (_) => MaterialPageRoute<void>(
                   builder: (context) => switch (kind) {
                     NotchSheetKind.add => const _AddStart(),
-                    NotchSheetKind.account => const _AccountPage(),
+                    NotchSheetKind.phone => const PhoneLinkPage(),
                     NotchSheetKind.settings => _SettingsPage(onQuit: onQuit),
                     NotchSheetKind.analysis => const _AnalysisPage(),
                   },
@@ -101,9 +100,9 @@ class _AddStart extends StatelessWidget {
           Expanded(
             child: _Choice(
               icon: Icons.phone_iphone_rounded,
-              title: 'Receber de um telemóvel',
-              text: 'Este computador mostra um QR code; um telemóvel já emparelhado (Administrador) autoriza-o.',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DesktopAddScreen())),
+              title: 'Receber do telemóvel',
+              text: 'Ligue o telemóvel uma vez com um QR code: os servidores em que ele é Administrador passam a chegar aqui sozinhos.',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PhoneLinkPage())),
             ),
           ),
           const SizedBox(width: 14),
@@ -144,19 +143,6 @@ class _Choice extends StatelessWidget {
       );
 }
 
-class _AccountPage extends StatelessWidget {
-  const _AccountPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final account = AppScope.of(context).account;
-    if (account == null) {
-      return const _SheetPage(children: [Muted('A conta Vigil não está disponível neste modo.')]);
-    }
-    return AccountScreen(account: account);
-  }
-}
-
 class _SettingsPage extends StatefulWidget {
   const _SettingsPage({required this.onQuit});
   final VoidCallback onQuit;
@@ -193,15 +179,21 @@ class _SettingsPageState extends State<_SettingsPage> {
           subtitle: const Text('Desligado por omissão.', style: TextStyle(color: VigilColors.muted)),
         ),
       ]),
-      _Section('Conta', [
+      _Section('Telemóvel', [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.person_outline),
-          title: const Text('Conta Vigil'),
-          subtitle: Text(state.account == null ? 'Indisponível' : 'Sincronizar servidores entre os seus dispositivos',
-              style: const TextStyle(color: VigilColors.muted)),
+          leading: const Icon(Icons.phone_iphone_rounded),
+          title: const Text('Ligar telemóvel'),
+          subtitle: Text(
+            switch (state.linkReceiver) {
+              null => 'Indisponível neste modo',
+              final r when r.linkedCodes > 0 => 'Ligado · os servidores do telemóvel chegam aqui sozinhos',
+              _ => 'Ligação direta, sem conta: os servidores do telemóvel chegam aqui sozinhos',
+            },
+            style: const TextStyle(color: VigilColors.muted),
+          ),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const _AccountPage())),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PhoneLinkPage())),
         ),
       ]),
       _Section('Versão', [

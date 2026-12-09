@@ -38,13 +38,13 @@ abstract class VigilCore {
   Future<Uint8List> sealHandoff(String delegateUri, List<String> desktopBindings);
   Future<List<PairedServer>> openHandoff(String delegateUri, Uint8List data);
 
+  /// Linked phone and computer (lib/sync/device_link.dart): a small JSON object sealed with the secret of the
+  /// computer's code. `reply` is the computer-to-phone direction.
+  Future<Uint8List> sealLinkMessage(String code, String json, {required bool reply});
+  Future<String> openLinkMessage(String code, Uint8List data, {required bool reply});
+
   /// Computer without a phone (contract section 1.1): claims the code pasted from Keel. Then [pollStatus].
   Future<ClaimInfo> claimDesktop(String code, {required String deviceName, required String platform});
-
-  // Automatic hand-off to a computer of the same Vigil account (docs/account.md section 8.2).
-  Future<String> delegateToKey(PairedServer server, {required String desktopKey, required String name, required String platform});
-  Future<Uint8List> sealHandoffBox({required String desktopKey, required String boxKey, required List<String> desktopBindings});
-  Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data);
 
   /// Which network a panel address is on (core/src/qr.rs `network_kind`), to explain an unreachable server.
   NetworkKind networkKind(String url);

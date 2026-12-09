@@ -2,7 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart' show Center, MaterialApp, Scrollable, Widget;
+import 'package:flutter/material.dart' show Center, Key, MaterialApp, Offset, Size, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vigil/app_state.dart';
 import 'package:vigil/core/demo_core.dart';
@@ -142,12 +142,22 @@ void main() {
     // The demo fleet has a critical server whose mark pulses forever; reduced motion lets pumpAndSettle settle.
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    // A phone screen (390 x 844), as the app is laid out for.
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final state = AppState(DemoCore());
     await tester.pumpWidget(VigilApp(state: state));
     await tester.pumpAndSettle();
     expect(find.textContaining('MODO DEMONSTRAÇÃO'), findsOneWidget);
-    expect(find.text('demo-web-01'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Emparelhar'), 200, scrollable: find.byType(Scrollable).first);
+    // The machine that needs attention is the large ring; the others are in the grid; the tab bar is there.
+    expect(find.text('demo-lab-board'), findsWidgets);
+    expect(find.text('demo-web-01'), findsWidgets);
+    expect(find.text('Frota'), findsWidgets);
+    expect(find.text('Alertas'), findsOneWidget);
+    expect(find.text('Definições'), findsOneWidget);
+    await tester.drag(find.byKey(const Key('fleet-list')), const Offset(0, -500));
+    await tester.pumpAndSettle();
     expect(find.text('Emparelhar'), findsOneWidget);
   });
 }

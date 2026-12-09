@@ -158,21 +158,24 @@ class DemoCore implements VigilCore {
   @override
   Future<List<PairedServer>> openHandoff(String delegateUri, Uint8List data) async => const [];
 
+  /// Demo only: not sealed (the demo never talks to a real computer).
+  @override
+  Future<Uint8List> sealLinkMessage(String code, String json, {required bool reply}) async =>
+      Uint8List.fromList(utf8.encode('${reply ? 'R' : 'Q'}$code\n$json'));
+
+  @override
+  Future<String> openLinkMessage(String code, Uint8List data, {required bool reply}) async {
+    final text = utf8.decode(data);
+    final head = '${reply ? 'R' : 'Q'}$code\n';
+    if (!text.startsWith(head)) throw const VigilException('sealed data could not be opened');
+    return text.substring(head.length);
+  }
+
   @override
   Future<ClaimInfo> claimDesktop(String code, {required String deviceName, required String platform}) async {
     await _delay();
     return const ClaimInfo(requestId: 'demo-request', sas: '482071', url: 'https://demo-new.example', keelKey: 'DEMO');
   }
-
-  @override
-  Future<String> delegateToKey(PairedServer server, {required String desktopKey, required String name, required String platform}) async =>
-      server.bindingJson;
-
-  @override
-  Future<Uint8List> sealHandoffBox({required String desktopKey, required String boxKey, required List<String> desktopBindings}) async => Uint8List(0);
-
-  @override
-  Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data) async => const [];
 
   // Demo servers live on `*.example` (public names): never shown as "out of the private network".
   @override

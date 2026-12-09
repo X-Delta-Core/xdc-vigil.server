@@ -95,7 +95,9 @@ class CargoKitPlugin implements Plugin<Project> {
    private Plugin _findFlutterPlugin(Map projects) {
         for (project in projects) {
             for (plugin in project.value.getPlugins()) {
-                if (plugin.class.name == "com.flutter.gradle.FlutterPlugin") {
+                // Flutter 3.32+ names it com.flutter.gradle.FlutterPlugin (Kotlin); up to 3.31 it is FlutterPlugin
+                // (Groovy, no package). Without this the Rust core was silently left out of the APK.
+                if (plugin.class.name == "com.flutter.gradle.FlutterPlugin" || plugin.class.name == "FlutterPlugin") {
                     return plugin;
                 }
             }
@@ -114,8 +116,8 @@ class CargoKitPlugin implements Plugin<Project> {
         project.extensions.create("cargokit", CargoKitExtension)
 
         if (plugin == null) {
-            print("Flutter plugin not found, CargoKit plugin will not be applied.")
-            return;
+            // Failing here is better than an app without its security core (it would fall back to demo mode).
+            throw new GradleException("Flutter plugin not found: CargoKit cannot build the Rust core into this app.")
         }
 
         def cargoBuildDir = "${project.buildDir}/build"
@@ -132,7 +134,12 @@ class CargoKitPlugin implements Plugin<Project> {
             def jniLibs = project.android.sourceSets.maybeCreate(buildType).jniLibs;
             jniLibs.srcDir(new File(cargoOutputDir))
 
-            def platforms = com.flutter.gradle.FlutterPluginUtils.getTargetPlatforms(project).collect()
+            def platforms
+            try {
+                platforms = Class.forName("com.flutter.gradle.FlutterPluginUtils").getTargetPlatforms(project).collect()   // Flutter 3.32+
+            } catch (ClassNotFoundException ignored) {
+                platforms = plugin.getTargetPlatforms().collect()   // Flutter up to 3.31
+            }
 
             // Same thing addFlutterDependencies does in flutter.gradle
             if (buildType == "debug") {

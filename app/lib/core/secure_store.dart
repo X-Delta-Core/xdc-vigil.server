@@ -50,7 +50,7 @@ class SecureStore {
   Future<void> writeServers(List<PairedServer> servers) =>
       _storage.write(key: _serversKey, value: jsonEncode([for (final s in servers) s.toStorage()]));
 
-  /// Raw access for the optional account (lib/account/), which keeps its own keys and vault here.
+  /// Raw access for the phone/computer link (lib/sync/device_link.dart), which keeps its codes here.
   Future<String?> readText(String key) => _storage.read(key: key);
   Future<void> writeText(String key, String value) => _storage.write(key: key, value: value);
   Future<void> deleteText(String key) => _storage.delete(key: key);

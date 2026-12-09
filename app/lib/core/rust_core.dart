@@ -170,23 +170,17 @@ class RustCore implements VigilCore {
           manifest: info.manifest, signature: info.signature, currentVersion: currentVersion, platform: platform, path: path));
 
   @override
+  Future<Uint8List> sealLinkMessage(String code, String json, {required bool reply}) =>
+      _guard(() => rs.linkMessageSeal(delegateUri: code, json: json, reply: reply));
+
+  @override
+  Future<String> openLinkMessage(String code, Uint8List data, {required bool reply}) =>
+      _guard(() => rs.linkMessageOpen(delegateUri: code, data: data, reply: reply));
+
+  @override
   Future<ClaimInfo> claimDesktop(String code, {required String deviceName, required String platform}) => _guard(() async {
         final r = await rs.pairClaimDesktop(code: code.trim(), seed: await _seed(), deviceName: deviceName, platform: platform);
         return ClaimInfo(requestId: r.requestId, sas: r.sas, url: r.url, keelKey: r.keelKey);
-      });
-
-  @override
-  Future<String> delegateToKey(PairedServer server, {required String desktopKey, required String name, required String platform}) => _guard(() async =>
-      rs.delegateToKey(bindingJson: server.bindingJson, seed: await _seed(), desktopKey: desktopKey, name: name, platform: platform));
-
-  @override
-  Future<Uint8List> sealHandoffBox({required String desktopKey, required String boxKey, required List<String> desktopBindings}) =>
-      _guard(() => rs.handoffSealBox(desktopKey: desktopKey, boxKey: boxKey, bindingsJson: desktopBindings));
-
-  @override
-  Future<List<PairedServer>> openHandoffBox(Uint8List boxSecret, Uint8List data) => _guard(() async {
-        final list = await rs.handoffOpenBox(seed: await _seed(), boxSecret: boxSecret, data: data);
-        return [for (final j in list) PairedServer(bindingJson: j)];
       });
 
   @override

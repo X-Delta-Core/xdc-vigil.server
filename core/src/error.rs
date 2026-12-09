@@ -38,6 +38,9 @@ pub enum Error {
     NonceReuse,
     #[error("permission denied for this device role")]
     Forbidden,
+    /// The Keel dashboard opens only through the server's own tunnel, and it is not open.
+    #[error("tunnel closed")]
+    TunnelClosed,
     /// An update was refused (signature, version, platform or file hash).
     #[error("update refused: {0}")]
     Update(&'static str),

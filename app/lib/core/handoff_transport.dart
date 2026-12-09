@@ -7,12 +7,30 @@ import 'dart:typed_data';
 /// (ChaCha20-Poly1305, key from the secret in the desktop's QR code), so plain HTTP on the LAN reveals
 /// nothing and a forged payload is rejected. See core/src/handoff.rs.
 const handoffPath = '/vigil/handoff';
+
+/// Linked phone to computer: sealed sync request (removals), sealed reply (what the computer holds).
+const linkPath = '/vigil/link';
 const maxHandoffBytes = 64 * 1024;
 
 bool isPrivateIPv4(InternetAddress a) {
   if (a.type != InternetAddressType.IPv4) return false;
   final b = a.rawAddress;
   return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
+}
+
+/// Tailscale's IPv4 range (100.64.0.0/10, carrier-grade NAT space).
+bool isTailscaleIPv4(InternetAddress a) {
+  if (a.type != InternetAddressType.IPv4) return false;
+  final b = a.rawAddress;
+  return b[0] == 100 && (b[1] & 0xc0) == 64;
+}
+
+/// A peer allowed to deliver to this computer: LAN, Tailscale or this machine.
+bool isPrivatePeer(InternetAddress a) {
+  if (a.isLoopback || a.isLinkLocal) return true;
+  if (a.type == InternetAddressType.IPv4) return isPrivateIPv4(a) || isTailscaleIPv4(a);
+  final b = a.rawAddress;
+  return (b[0] & 0xfe) == 0xfc; // Unique local (includes Tailscale fd7a:115c:a1e0::/48).
 }
 
 /// First private IPv4 address of this machine, or null when not on a LAN.
@@ -24,6 +42,24 @@ Future<InternetAddress?> lanAddress() async {
     }
   }
   return null;
+}
+
+/// Addresses a phone can reach this computer on: its Tailscale address first (it does not change and works
+/// from anywhere on the tailnet), then its LAN addresses. At most four (core/src/handoff.rs MAX_HOSTS).
+Future<List<InternetAddress>> linkAddresses() async {
+  final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
+  final tailscale = <InternetAddress>[];
+  final lan = <InternetAddress>[];
+  for (final i in interfaces) {
+    for (final a in i.addresses) {
+      if (isTailscaleIPv4(a)) {
+        tailscale.add(a);
+      } else if (isPrivateIPv4(a)) {
+        lan.add(a);
+      }
+    }
+  }
+  return [...tailscale, ...lan].take(4).toList();
 }
 
 /// Desktop side: a one-shot listener. [onPayload] returns true when the payload was accepted;
@@ -74,6 +110,48 @@ class HandoffListener {
   }
 
   Future<void> close() => _server.close(force: true);
+}
+
+/// Phone side: the first of [hosts] (`host:port`) that accepts a connection within [timeout], or null.
+Future<String?> firstReachable(List<String> hosts, {Duration timeout = const Duration(seconds: 3)}) async {
+  final attempts = <Future<String?>>[
+    for (final h in hosts)
+      () async {
+        final i = h.lastIndexOf(':');
+        if (i <= 0) return null;
+        try {
+          final s = await Socket.connect(h.substring(0, i).replaceAll('[', '').replaceAll(']', ''), int.parse(h.substring(i + 1)), timeout: timeout);
+          s.destroy();
+          return h;
+        } catch (_) {
+          return null;
+        }
+      }(),
+  ];
+  final results = await Future.wait(attempts);
+  // Keep the computer's own order (Tailscale first) among those that answered.
+  return results.whereType<String>().firstOrNull;
+}
+
+/// Phone side: posts a sealed sync request to a linked computer and returns its sealed reply.
+Future<Uint8List> postLink(String host, Uint8List payload) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final req = await client.postUrl(Uri.parse('http://$host$linkPath'));
+    req.headers.contentType = ContentType.binary;
+    req.contentLength = payload.length;
+    req.add(payload);
+    final res = await req.close().timeout(const Duration(seconds: 15));
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in res) {
+      builder.add(chunk);
+      if (builder.length > maxHandoffBytes) throw const HttpException('Resposta demasiado grande');
+    }
+    if (res.statusCode != HttpStatus.ok) throw HttpException('O computador recusou (${res.statusCode})');
+    return builder.takeBytes();
+  } finally {
+    client.close(force: true);
+  }
 }
 
 /// Phone side: delivers the sealed payload to the desktop.

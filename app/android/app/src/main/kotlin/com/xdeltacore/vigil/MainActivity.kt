@@ -25,6 +25,13 @@ class MainActivity : FlutterActivity() {
         // "Abrir o Tailscale" (lib/widgets/private_network.dart): opens an allowed app if it is installed.
         // Only packages listed in <queries> in AndroidManifest.xml are visible, and only these may be opened.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "xdc.vigil/apps").setMethodCallHandler { call, result ->
+            if (call.method == "settings") {
+                // This app's page in the system settings (camera permission after a refusal).
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                result.success(null)
+                return@setMethodCallHandler
+            }
             val pkg = call.argument<String>("package")
             if (call.method != "open" || pkg !in setOf("com.tailscale.ipn")) {
                 result.notImplemented()

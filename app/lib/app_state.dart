@@ -4,14 +4,23 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
-import 'account/account_service.dart';
-import 'account/auto_delegate.dart';
 import 'core/models.dart';
+import 'core/secure_store.dart';
 import 'core/vigil_core.dart';
 import 'platform/native_bridge.dart';
+import 'sync/device_link.dart';
 import 'update/updater.dart';
 
 bool get isPhone => Platform.isAndroid || Platform.isIOS;
+
+/// Name this device suggests for itself when it pairs (editable before the claim).
+String defaultDeviceName() {
+  if (Platform.isAndroid) return 'Telemóvel Android';
+  if (Platform.isIOS) return 'iPhone';
+  final raw = Platform.localHostname.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').trim();
+  final name = raw.isEmpty ? 'Computador' : raw;
+  return name.length > 60 ? name.substring(0, 60) : name;
+}
 
 String get platformName => Platform.isAndroid
     ? 'android'
@@ -30,57 +39,100 @@ class AppState extends ChangeNotifier {
   final VigilCore core;
   final Updater updater;
 
-  /// The optional Vigil account (null in demo mode). The app works fully without it.
-  AccountService? account;
+  /// There is no online account (no user data on X Delta Core servers): phones and computers are linked
+  /// directly ([phoneLink], [linkReceiver]).
   List<PairedServer> servers = [];
 
-  /// Phone only: hands servers to the account's computers (docs/account.md section 8.2).
-  AutoDelegator? delegator;
-  Timer? _accountTimer;
+  /// Phone only (not demo): the computers linked to this phone, kept in step automatically.
+  PhoneLink? phoneLink;
 
-  void attachAccount(AccountService service, AccountStore store) {
-    account = service;
-    service.addListener(notifyListeners);
-    if (isPhone) {
-      final d = AutoDelegator(core: core, account: service, servers: () => servers, store: store);
-      d.addListener(notifyListeners);
-      delegator = d;
-      service.afterSync = d.run;
-      // While the app is open: sync now and then, which also delegates to newly approved computers.
-      _accountTimer = Timer.periodic(const Duration(minutes: 1), (_) => service.syncNow());
-    } else {
-      // Computers receive servers from the phone through the mailbox, with no network in common and no QR code.
-      service.boxReceiver = (data) async {
-        final secret = service.boxSecret;
-        if (secret == null) return false;
-        try {
-          final received = await core.openHandoffBox(secret, data);
-          if (received.isEmpty) return false;
-          await addServers(received);
-          return true;
-        } catch (_) {
-          return false;
-        }
-      };
-      _accountTimer = Timer.periodic(const Duration(seconds: 10), (_) => service.pollMailbox());
+  /// Computer only (not demo): receives servers from linked phones.
+  LinkReceiver? linkReceiver;
+  Timer? _linkTimer;
+
+  /// Starts the direct phone/computer link for this platform. Never throws: without it the rest works.
+  Future<void> startLink() async {
+    if (core.isDemo) return;
+    final store = SecureStore();
+    try {
+      if (isPhone) {
+        final link = PhoneLink(core: core, store: store, servers: () => servers);
+        await link.load();
+        link.addListener(notifyListeners);
+        phoneLink = link;
+        // While the app is open: deliver anything new every 2 minutes (and right after a pairing or a resume).
+        _linkTimer = Timer.periodic(const Duration(minutes: 2), (_) => link.sync());
+      } else {
+        final receiver = LinkReceiver(
+          core: core,
+          store: store,
+          addServers: addServers,
+          servers: () => servers,
+          // Removed on the phone that delivered it: this computer revokes its own access in Keel, then forgets it.
+          removeServer: (s) async {
+            try {
+              await core.unpair(s);
+            } catch (_) {
+              // Unreachable or already revoked: forget it here anyway.
+            }
+            await remove(s);
+          },
+          computerName: computerName(),
+          platform: platformName,
+        );
+        await receiver.start();
+        receiver.addListener(notifyListeners);
+        linkReceiver = receiver;
+      }
+    } catch (_) {
+      // Optional feature.
     }
+  }
+
+  /// This computer's name as shown on the phone.
+  static String computerName() {
+    final raw = Platform.localHostname.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').trim();
+    final name = raw.isEmpty ? 'Computador' : raw;
+    return name.length > 64 ? name.substring(0, 64) : name;
   }
 
   @override
   void dispose() {
-    _accountTimer?.cancel();
+    _linkTimer?.cancel();
+    linkReceiver?.stop();
     super.dispose();
   }
   final Map<String, Summary> summaries = {};
   final Map<String, String> errors = {};
 
+  /// True once the stored servers have been read (before that, screens show a short loading state).
+  bool loaded = false;
+
   Future<void> load() async {
     servers = await core.loadServers();
+    loaded = true;
     notifyListeners();
     await refresh();
   }
 
+  /// When the last round of summaries finished (shown as "Atualizado às ...").
+  DateTime? lastRefresh;
+  bool refreshing = false;
+
   Future<void> refresh() async {
+    if (refreshing) return;
+    refreshing = true;
+    notifyListeners();
+    try {
+      await _refresh();
+    } finally {
+      refreshing = false;
+      lastRefresh = DateTime.now();
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refresh() async {
     var hardwareChanged = false;
     await Future.wait([
       for (final s in servers)
@@ -115,7 +167,8 @@ class AppState extends ChangeNotifier {
     servers = [...servers.where((s) => !ids.contains(s.id)), ...added];
     await core.saveServers(servers);
     notifyListeners();
-    account?.syncSoon();
+    // A server paired on the phone goes to its linked computers straight away.
+    phoneLink?.syncSoon();
     await refresh();
   }
 
@@ -124,7 +177,8 @@ class AppState extends ChangeNotifier {
     summaries.remove(server.id);
     await core.saveServers(servers);
     notifyListeners();
-    account?.syncSoon();
+    // Removed on the phone: its linked computers forget it too.
+    await phoneLink?.serverRemoved(server);
   }
 
   /// Servers whose last refresh did not reach them at all (no connection), as opposed to an error answer.

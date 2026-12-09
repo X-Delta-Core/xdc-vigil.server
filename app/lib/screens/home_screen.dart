@@ -1,69 +1,140 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:115912c07a60441a - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 import 'package:flutter/material.dart';
 
-import '../account/account_service.dart';
 import '../app_state.dart';
+import '../desktop/notch_shell.dart' show reasonFor;
 import '../core/models.dart';
 import '../theme.dart';
 import '../update/update_banner.dart';
 import '../widgets/device_image.dart';
 import '../widgets/private_network.dart';
 import '../widgets/rings.dart';
-import 'account_screen.dart';
-import 'delegate_screen.dart';
+import 'computers_screen.dart';
 import 'desktop_code_screen.dart';
-import 'desktop_add_screen.dart';
 import 'pair_screen.dart';
 import 'scanner_screen.dart';
+import 'alerts_screen.dart';
 import 'server_screen.dart';
+import 'settings_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+/// Phone home (canvas Mobile-Servers): Frota, Alertas and Definições in a bottom tab bar. With no server yet
+/// it is the first-run welcome instead (logo, private network, add a server).
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _tab = 0;
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    if (!state.loaded) return const _Loading();
+    final empty = state.servers.isEmpty;
+    if (empty) return const Scaffold(backgroundColor: VigilColors.background, body: _Welcome());
+    final alerts = state.summaries.values.fold<int>(0, (n, s) => n + s.alerts);
     return Scaffold(
-      appBar: AppBar(
-        title: const Row(mainAxisSize: MainAxisSize.min, children: [VigilMark(size: 26), SizedBox(width: 10), Text('Frota')]),
-        actions: [
-          if (state.servers.isNotEmpty)
-            IconButton(tooltip: 'Atualizar', onPressed: state.refresh, icon: const Icon(Icons.refresh)),
-          IconButton(
-            tooltip: 'Acerca e atualizações',
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => showAboutUpdates(context, state.updater),
-          ),
-          if (state.account != null)
-            IconButton(
-              tooltip: state.account!.requests.isEmpty ? 'Conta Vigil' : 'Conta Vigil: pedido de um novo dispositivo',
-              onPressed: () => openAccount(context),
-              icon: Badge(
-                isLabelVisible: state.account!.requests.isNotEmpty,
-                backgroundColor: VigilColors.gold,
-                child: Icon(state.account!.phase == AccountPhase.signedOut ? Icons.account_circle_outlined : Icons.cloud_sync_outlined),
-              ),
-            ),
-          if (isPhone && state.servers.any((s) => s.isAdmin))
-            IconButton(
-              tooltip: 'Adicionar computador',
-              icon: const Icon(Icons.laptop_mac_outlined),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DelegateScreen())),
-            ),
+      backgroundColor: _tab == 0 ? NotchBlack.colour : VigilColors.background,
+      body: IndexedStack(index: _tab, children: const [_FleetTab(), AlertsTab(), SettingsScreen()]),
+      bottomNavigationBar: _TabBar(
+        selected: _tab,
+        onSelect: (i) => setState(() => _tab = i),
+        items: [
+          (Icons.adjust_rounded, 'Frota', 0),
+          (Icons.notifications_none_rounded, 'Alertas', alerts),
+          (Icons.settings_outlined, 'Definições', 0),
         ],
       ),
-      body: state.servers.isEmpty && (state.account?.otherServers.isEmpty ?? true) ? const _Welcome() : const _ServerList(),
     );
   }
 }
 
-/// Starts the right add flow: phones scan Keel's QR code, desktops show their own QR code for a phone.
-Future<void> startAddServer(BuildContext context) async {
+/// The fleet screen's black (canvas: the phone fleet sits on #000, the other screens on #07090A).
+abstract final class NotchBlack {
+  static const colour = Color(0xFF000000);
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+        backgroundColor: VigilColors.background,
+        body: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            VigilMark(size: 64),
+            SizedBox(height: 22),
+            SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.2, color: VigilColors.gold)),
+          ]),
+        ),
+      );
+}
+
+/// Bottom tab bar (canvas: 1 px top border, icons 22, labels 11, the active tab in gold). Each tab is at
+/// least 56 dp tall and a third of the width.
+class _TabBar extends StatelessWidget {
+  const _TabBar({required this.selected, required this.onSelect, required this.items});
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final List<(IconData, String, int)> items;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: const BoxDecoration(
+          color: Color(0xF50A0D0F),
+          border: Border(top: BorderSide(color: Color(0xFF14191C))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Row(children: [
+            for (var i = 0; i < items.length; i++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: i == selected,
+                  label: items[i].$3 > 0 ? '${items[i].$2}, ${items[i].$3} ativos' : items[i].$2,
+                  child: InkWell(
+                    onTap: () => onSelect(i),
+                    child: SizedBox(
+                      height: 60,
+                      child: ExcludeSemantics(
+                        child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Badge(
+                            isLabelVisible: items[i].$3 > 0,
+                            backgroundColor: VigilColors.warn,
+                            textColor: VigilColors.goldInk,
+                            label: Text('${items[i].$3}'),
+                            child: Icon(items[i].$1, size: 22, color: i == selected ? VigilColors.gold : VigilColors.muted),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(items[i].$2,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: i == selected ? FontWeight.w700 : FontWeight.w600,
+                                color: i == selected ? VigilColors.gold : VigilColors.muted,
+                              )),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
+}
+
+/// Starts the right add flow: phones scan Keel's QR code, computers paste the code copied from Keel.
+/// [networkChecked]: the private-network checklist was already shown (the welcome screen has it as a step).
+Future<void> startAddServer(BuildContext context, {bool networkChecked = false}) async {
   final nav = Navigator.of(context);
   // Keel only answers over a private network: check that first, before any QR code or code is used.
-  if (!await confirmPrivateNetwork(context)) return;
+  if (!networkChecked && !await confirmPrivateNetwork(context)) return;
   if (!isPhone) {
-    await nav.push(MaterialPageRoute<void>(builder: (_) => const DesktopAddScreen()));
+    await nav.push(MaterialPageRoute<void>(builder: (_) => const DesktopCodeScreen()));
     return;
   }
   final uri = await nav.push<String>(MaterialPageRoute(
@@ -77,94 +148,276 @@ Future<void> startAddServer(BuildContext context) async {
   if (uri != null) await nav.push(MaterialPageRoute<void>(builder: (_) => PairScreen(uri: uri)));
 }
 
+/// First run: what Vigil is, then two steps (private network, add a server).
 class _Welcome extends StatelessWidget {
   const _Welcome();
 
   @override
-  // Fills the screen with the buttons at the bottom, and scrolls instead of overflowing in short windows.
-  Widget build(BuildContext context) => SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 12, 22, 34),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: (box.maxHeight - 46).clamp(0, double.infinity)),
-              child: IntrinsicHeight(child: _content(context)),
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 28),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: (box.maxHeight - 52).clamp(0, double.infinity)),
+            child: IntrinsicHeight(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Align(alignment: Alignment.centerLeft, child: VigilMark(size: 64)),
+                const SizedBox(height: 18),
+                const Eyebrow('XDC Vigil'),
+                const SizedBox(height: 8),
+                Text.rich(
+                  const TextSpan(children: [
+                    TextSpan(text: 'Os seus servidores, '),
+                    TextSpan(
+                      text: 'sempre à vista.',
+                      style: TextStyle(fontFamily: 'serif', fontStyle: FontStyle.italic, fontWeight: FontWeight.w500, color: VigilColors.gold),
+                    ),
+                  ]),
+                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.9, height: 1.15),
+                ),
+                const SizedBox(height: 10),
+                const Muted('Os anéis mostram disco, memória e CPU de cada máquina; o Vigil avisa quando alguma precisa de si.'),
+                const SizedBox(height: 26),
+                _WelcomeStep(
+                  number: 1,
+                  title: 'Ligue a rede privada',
+                  text: 'O Keel só responde ao Vigil pela rede privada do servidor. Recomendado: Tailscale neste telemóvel e no servidor, com a mesma conta. Também serve outra VPN ou a mesma rede local.',
+                  action: OutlinedButton.icon(
+                    onPressed: openTailscale,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('Abrir ou instalar o Tailscale'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const _WelcomeStep(
+                  number: 2,
+                  title: 'Adicione um servidor',
+                  text: 'No Keel, abra Definições › Vigil › Emparelhar dispositivo e leia o QR code com este telemóvel. Por segurança, não é possível escrever um endereço à mão.',
+                ),
+                const Spacer(),
+                const SizedBox(height: 22),
+                const InfoPanel(
+                  icon: Icons.shield_outlined,
+                  text: 'A chave deste telemóvel é criada aqui e guardada no cofre do sistema. O emparelhamento só termina depois de confirmado no próprio Keel.',
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => startAddServer(context, networkChecked: true),
+                  icon: const Icon(Icons.qr_code_scanner_rounded),
+                  label: const Text('Adicionar servidor'),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WelcomeStep extends StatelessWidget {
+  const _WelcomeStep({required this.number, required this.title, required this.text, this.action});
+  final int number;
+  final String title;
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: VigilColors.line)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: VigilColors.gold, width: 1.4)),
+            child: Text('$number', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: VigilColors.gold)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(text, style: const TextStyle(fontSize: 13, color: Color(0xFFC6CCC8), height: 1.45)),
+              if (action != null) ...[const SizedBox(height: 12), Align(alignment: Alignment.centerLeft, child: action!)],
+            ]),
+          ),
+        ]),
+      );
+}
+
+/// 48 dp square icon button (canvas: 44 px, radius 12, surface fill, 1 px border; raised to 48 for touch).
+class _SquareButton extends StatelessWidget {
+  const _SquareButton({required this.icon, required this.tooltip, required this.onTap});
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          label: tooltip,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: VigilColors.line)),
+              child: Icon(icon, size: 20, color: VigilColors.gold),
             ),
           ),
         ),
       );
-
-  Widget _content(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Align(alignment: Alignment.centerLeft, child: VigilMark(size: 56)),
-            const SizedBox(height: 14),
-            const Eyebrow('XDC Vigil'),
-            const SizedBox(height: 8),
-            const Headline('Os seus servidores, sempre à vista.'),
-            const SizedBox(height: 10),
-            Muted(isPhone
-                ? 'Para adicionar um servidor, leia o QR code mostrado no Keel. Não há forma de escrever um endereço à mão.'
-                : 'Neste computador, os servidores chegam de um telemóvel já emparelhado (pela rede local, ou sozinhos se os dois estiverem na mesma conta Vigil), ou com um código copiado do Keel.'),
-            const Spacer(),
-            const InfoPanel(
-              icon: Icons.shield_outlined,
-              text: 'A chave deste dispositivo é criada aqui e guardada no cofre do sistema. O emparelhamento só termina depois de confirmado no próprio Keel.',
-            ),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: () => startAddServer(context), child: Text(isPhone ? 'Emparelhar servidor' : 'Receber servidores de um telemóvel')),
-            if (!isPhone) ...[
-              const SizedBox(height: 10),
-              OutlinedButton(
-                onPressed: () async {
-                  final nav = Navigator.of(context);
-                  // The same private-network check as before scanning a QR code.
-                  if (await confirmPrivateNetwork(context)) {
-                    await nav.push(MaterialPageRoute<void>(builder: (_) => const DesktopCodeScreen()));
-                  }
-                },
-                child: const Text('Adicionar com código'),
-              ),
-            ],
-          ]);
 }
 
-class _ServerList extends StatelessWidget {
-  const _ServerList();
+/// Fleet tab: greeting, "Frota", the sentence, the rings, then servers known from other devices.
+class _FleetTab extends StatelessWidget {
+  const _FleetTab();
+
+  static String _greeting() {
+    final h = DateTime.now().hour;
+    return h < 6 ? 'Boa noite' : (h < 13 ? 'Bom dia' : (h < 20 ? 'Boa tarde' : 'Boa noite'));
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final sorted = [...state.servers]..sort((a, b) => state.healthOf(b).index.compareTo(state.healthOf(a).index));
-    return RefreshIndicator(
-      color: VigilColors.gold,
-      onRefresh: state.refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-        children: [
-          UpdateBanner(updater: state.updater),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 16),
-            child: Text(state.fleetSentence(), style: const TextStyle(fontSize: 15, color: VigilColors.muted)),
-          ),
-          // Canvas "Frota em anéis": the machine that needs attention large, the others in a grid of rings.
-          _FleetRings(sorted: sorted),
-          const SizedBox(height: 16),
-          _AddTile(onTap: () => startAddServer(context)),
-          if (state.account != null && state.account!.otherServers.isNotEmpty) ...[
-            const Padding(padding: EdgeInsets.fromLTRB(6, 24, 6, 6), child: Eyebrow('Noutros dispositivos')),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
-              child: Muted(
-                  isPhone
-                      ? 'Sincronizados pela conta. Este telemóvel não tem acesso a estes servidores: para os ver aqui, leia o QR code no Keel de cada um.'
-                      : 'Sincronizados pela conta. Este computador ainda não tem acesso a estes servidores: chegam sozinhos do telemóvel com o Vigil aberto quando ele é Administrador, ou use «Adicionar com código».',
-                  size: 13),
-            ),
-            for (final o in state.account!.otherServers) _OtherServerTile(other: o),
+    final rank = {Health.critical: 3, Health.warn: 2, Health.unknown: 1, Health.ok: 0};
+    final sorted = [...state.servers]..sort((a, b) => rank[state.healthOf(b)]!.compareTo(rank[state.healthOf(a)]!));
+    final waiting = state.servers.isNotEmpty && state.summaries.isEmpty && state.errors.isEmpty;
+    final allDown = state.servers.isNotEmpty && state.servers.every((s) => state.errors.containsKey(s.id));
+    final anyOffNetwork = state.servers.any(state.offPrivateNetwork);
+    return SafeArea(
+      bottom: false,
+      child: RefreshIndicator(
+        color: VigilColors.gold,
+        onRefresh: state.refresh,
+        child: ListView(
+          key: const Key('fleet-list'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+          children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_greeting(), style: const TextStyle(fontSize: 13, color: VigilColors.muted)),
+                  const Text('Frota', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.1)),
+                ]),
+              ),
+              _SquareButton(icon: Icons.qr_code_scanner_rounded, tooltip: 'Adicionar servidor', onTap: () => startAddServer(context)),
+            ]),
+            const SizedBox(height: 18),
+            UpdateBanner(updater: state.updater),
+            if (state.servers.isNotEmpty) ...[
+              _Sentence(state: state),
+              const SizedBox(height: 18),
+            ],
+            if (waiting)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 18),
+                child: Row(children: [
+                  SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.gold)),
+                  SizedBox(width: 12),
+                  Text('A ligar aos servidores…', style: TextStyle(fontSize: 13.5, color: VigilColors.muted)),
+                ]),
+              )
+            else if (allDown) ...[
+              if (anyOffNetwork)
+                PrivateNetworkNotice(state.core.networkKind(state.servers.first.url))
+              else
+                const InfoPanel(
+                  icon: Icons.cloud_off_outlined,
+                  color: VigilColors.warn,
+                  text: 'Nenhum servidor respondeu. Confirme a ligação à rede privada e puxe para baixo para tentar de novo.',
+                ),
+              const SizedBox(height: 18),
+            ],
+            _FleetRings(sorted: sorted),
+            const SizedBox(height: 14),
+            _AddTile(onTap: () => startAddServer(context)),
+            if (isPhone) ...[
+              const SizedBox(height: 14),
+              _RowLink(
+                icon: Icons.laptop_mac_outlined,
+                title: switch (state.phoneLink?.computers.length ?? 0) {
+                  0 => 'Ver também no computador',
+                  1 => 'Computador ligado',
+                  final n => '$n computadores ligados',
+                },
+                subtitle: (state.phoneLink?.computers.isEmpty ?? true)
+                    ? 'Ligue-o uma vez: estes servidores aparecem lá sozinhos'
+                    : state.phoneLink!.summaryOf(state.phoneLink!.computers.first),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ComputersScreen())),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
+}
+
+/// "Tudo bem, exceto api-eu-01 com disco 86 %." (canvas: 17/700, the names in their state colour).
+class _Sentence extends StatelessWidget {
+  const _Sentence({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final attention = state.servers.where((s) => state.healthOf(s) == Health.warn || state.healthOf(s) == Health.critical).toList();
+    final silent = state.servers.where((s) => state.healthOf(s) == Health.unknown && state.errors.containsKey(s.id)).toList();
+    const style = TextStyle(fontSize: 17, fontWeight: FontWeight.w700, height: 1.4);
+    if (attention.isEmpty && silent.isEmpty) {
+      final n = state.servers.length;
+      return Text('Tudo bem em $n ${n == 1 ? 'máquina' : 'máquinas'}.', style: style);
+    }
+    final spans = <InlineSpan>[TextSpan(text: attention.isEmpty ? 'Sem contacto com ' : 'Tudo bem, exceto ')];
+    final list = attention.isEmpty ? silent : attention;
+    for (var i = 0; i < list.length && i < 2; i++) {
+      final s = list[i];
+      if (i > 0) spans.add(const TextSpan(text: ' e '));
+      spans.add(TextSpan(text: s.name, style: TextStyle(color: state.healthOf(s) == Health.critical ? VigilColors.critical : (attention.isEmpty ? VigilColors.muted : VigilColors.warn))));
+      if (attention.isNotEmpty) spans.add(TextSpan(text: ' com ${reasonFor(state, s)}'));
+    }
+    if (list.length > 2) spans.add(TextSpan(text: ' e mais ${list.length - 2}'));
+    spans.add(const TextSpan(text: '.'));
+    return Text.rich(TextSpan(children: spans), style: style);
+  }
+}
+
+class _RowLink extends StatelessWidget {
+  const _RowLink({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(color: const Color(0xFF0B0E10), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF1A2024))),
+          child: Row(children: [
+            Icon(icon, color: VigilColors.gold),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                Text(subtitle, style: const TextStyle(fontSize: 12, color: VigilColors.muted)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: VigilColors.muted),
+          ]),
+        ),
+      );
 }
 
 /// Phone fleet (canvas Mobile-Servers): hero ring for the machine needing attention, the rest in a 3-column
@@ -238,7 +491,8 @@ class _FleetRings extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          childAspectRatio: 0.82,
+          // Taller cells on narrow phones (360 dp): the ring, the gap and the name must fit.
+          childAspectRatio: MediaQuery.sizeOf(context).width < 380 ? 0.74 : 0.82,
           children: [
             for (final s in rest)
               InkWell(
@@ -345,32 +599,6 @@ class ServerCard extends StatelessWidget {
   }
 }
 
-/// A server known from another device. It shows no status: this device cannot reach it.
-class _OtherServerTile extends StatelessWidget {
-  const _OtherServerTile({required this.other});
-  final OtherServer other;
-
-  @override
-  Widget build(BuildContext context) {
-    final host = Uri.tryParse(other.server.url)?.host ?? '';
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-      leading: const Icon(Icons.dns_outlined, color: VigilColors.muted),
-      title: Text(other.server.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text(
-        [
-          if (host.isNotEmpty) host,
-          if (other.heldBy.isNotEmpty) 'em ${other.heldBy.join(', ')}',
-          if (!isPhone) other.byAdmin ? 'a chegar do telemóvel' : 'abrir no telemóvel para autorizar',
-        ].join(' · '),
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12, color: VigilColors.muted),
-      ),
-      trailing: const Icon(Icons.lock_outline, size: 18, color: VigilColors.muted),
-    );
-  }
-}
-
 class _AddTile extends StatelessWidget {
   const _AddTile({required this.onTap});
   final VoidCallback onTap;
@@ -380,14 +608,14 @@ class _AddTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         onTap: onTap,
         child: Container(
-          height: 72,
+          height: 64,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: VigilColors.line2),
           ),
           child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.add, color: VigilColors.gold),
-            SizedBox(width: 8),
+            Icon(Icons.qr_code_scanner_rounded, color: VigilColors.gold),
+            SizedBox(width: 10),
             Text('Emparelhar', style: TextStyle(fontWeight: FontWeight.w700, color: VigilColors.gold)),
           ]),
         ),

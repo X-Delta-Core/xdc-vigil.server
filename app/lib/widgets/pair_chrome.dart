@@ -31,7 +31,7 @@ class PairStepScaffold extends StatelessWidget {
     final top = Row(children: [
       VigilBackButton(onTap: onBack ?? () => Navigator.of(context).maybePop()),
       Expanded(child: Center(child: StepDots(step: step, steps: steps))),
-      const SizedBox(width: 44),
+      const SizedBox(width: 48),
     ]);
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: scroll ? MainAxisSize.min : MainAxisSize.max, children: content);
     return Scaffold(
@@ -51,7 +51,7 @@ class PairStepScaffold extends StatelessWidget {
   }
 }
 
-/// 44 px back button (canvas: radius 12, surface fill, 1 px border).
+/// Back button: canvas 44 px, raised to the 48 dp touch minimum (radius 12, surface fill, 1 px border).
 class VigilBackButton extends StatelessWidget {
   const VigilBackButton({super.key, required this.onTap});
   final VoidCallback onTap;
@@ -64,8 +64,8 @@ class VigilBackButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            width: 44,
-            height: 44,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: VigilColors.line)),
             child: const Icon(Icons.chevron_left_rounded, size: 22, color: VigilColors.text),
           ),

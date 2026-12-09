@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../core/models.dart';
 import '../theme.dart';
+import '../update/updater.dart';
+import '../version.dart';
 import '../widgets/device_image.dart';
 import '../widgets/rings.dart';
 import 'notch_sheets.dart';
@@ -130,10 +132,66 @@ class _FleetDrawerState extends State<FleetDrawer> {
           final match = servers.where((s) => s.name.toLowerCase().contains(q)).toList();
           if (match.isNotEmpty) widget.onServer(match.first);
         }),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        _StatusLine(state: state, onPhone: () => widget.onSheet(NotchSheetKind.phone), onSettings: () => widget.onSheet(NotchSheetKind.settings)),
+        const SizedBox(height: 12),
         const _Footer(),
       ]),
     );
+  }
+}
+
+/// What a professional console shows at a glance: when the data is from, whether the phone link is up, and the
+/// app version (with a pending update). Each part opens where it is managed.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.state, required this.onPhone, required this.onSettings});
+  final AppState state;
+  final VoidCallback onPhone;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    String hms(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
+    final r = state.linkReceiver;
+    final phone = switch (r) {
+      null => 'Telemóvel: indisponível',
+      final r when !r.listening => 'Telemóvel: ligação parada',
+      final r when r.linkedCodes == 0 => 'Ligar telemóvel',
+      final r when r.log.isNotEmpty => 'Telemóvel ligado · última entrega ${r.log.first.at.hour.toString().padLeft(2, '0')}:${r.log.first.at.minute.toString().padLeft(2, '0')}',
+      _ => 'Telemóvel ligado',
+    };
+    final u = state.updater;
+    Widget part(IconData icon, String text, {Color colour = VigilColors.muted, VoidCallback? onTap}) => InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 14, color: colour),
+              const SizedBox(width: 6),
+              Text(text, style: TextStyle(fontSize: 12, color: colour, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        );
+    return Row(children: [
+      part(
+        state.refreshing ? Icons.sync_rounded : Icons.schedule_rounded,
+        state.refreshing ? 'A atualizar…' : (state.lastRefresh == null ? 'Ainda sem dados' : 'Atualizado às ${hms(state.lastRefresh!)}'),
+        onTap: state.refreshing ? null : state.refresh,
+      ),
+      const SizedBox(width: 6),
+      part(Icons.phone_iphone_rounded, phone, colour: r != null && r.linkedCodes > 0 ? VigilColors.ok : NotchColors.soft, onTap: onPhone),
+      const Spacer(),
+      ListenableBuilder(
+        listenable: u,
+        builder: (context, _) => part(
+          u.phase == UpdatePhase.available ? Icons.system_update_alt_rounded : Icons.verified_outlined,
+          u.phase == UpdatePhase.available ? 'Nova versão ${u.offer?.version}' : 'Vigil $appVersion',
+          colour: u.phase == UpdatePhase.available ? VigilColors.gold : VigilColors.muted,
+          onTap: onSettings,
+        ),
+      ),
+    ]);
   }
 }
 
@@ -307,6 +365,10 @@ class _Stats extends StatelessWidget {
     final alerts = sums.fold<int>(0, (n, s) => n + s.alerts);
     final contact = state.servers.where((s) => state.healthOf(s) != Health.unknown).length;
     final cpu = sums.isEmpty ? 0 : sums.fold<double>(0, (n, s) => n + s.cpu) / sums.length;
+    final ram = sums.isEmpty ? 0 : sums.fold<double>(0, (n, s) => n + s.memory.percent) / sums.length;
+    final net = sums.fold<double>(0, (n, s) => n + s.rx + s.tx);
+    final fullest = sums.isEmpty ? null : sums.reduce((a, b) => a.diskPercent >= b.diskPercent ? a : b);
+    String rate(double b) => b >= 1e6 ? '${(b / 1e6).toStringAsFixed(1)} MB/s' : '${(b / 1e3).round()} kB/s';
     Widget cell(String value, String label, [Color? colour]) => Expanded(
           child: Column(children: [
             Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colour ?? VigilColors.text)),
@@ -321,7 +383,11 @@ class _Stats extends StatelessWidget {
         cell('$published/$total', 'sites publicados'),
         cell('$alerts', 'alertas ativos', alerts > 0 ? VigilColors.warn : null),
         cell('$contact/${state.servers.length}', 'servidores em contacto', contact < state.servers.length ? VigilColors.warn : VigilColors.ok),
-        cell('${cpu.round()} %', 'CPU média'),
+        cell('${cpu.round()} %', 'CPU média', cpu >= 85 ? VigilColors.warn : null),
+        cell('${ram.round()} %', 'memória média', ram >= 85 ? VigilColors.warn : null),
+        cell(fullest == null ? '—' : '${fullest.diskPercent.round()} %', fullest == null || fullest.name.isEmpty ? 'disco mais cheio' : 'disco · ${fullest.name}',
+            (fullest?.diskPercent ?? 0) >= 85 ? VigilColors.warn : null),
+        cell(rate(net), 'tráfego total'),
       ]),
     );
   }

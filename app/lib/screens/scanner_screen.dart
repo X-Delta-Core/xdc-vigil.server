@@ -1,6 +1,10 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:01356805aec6c2d8 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
@@ -59,7 +63,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(color: const Color(0xFF0A0C0D), border: Border.all(color: VigilColors.line)),
                   child: Stack(fit: StackFit.expand, children: [
-                    if (!demo) MobileScanner(controller: _controller, onDetect: _onDetect),
+                    if (!demo)
+                      MobileScanner(
+                        controller: _controller,
+                        onDetect: _onDetect,
+                        errorBuilder: (context, error, _) => _CameraError(
+                          denied: error.errorCode == MobileScannerErrorCode.permissionDenied,
+                          onRetry: () => _controller.start(),
+                        ),
+                      ),
                     const Center(child: _Frame()),
                   ]),
                 ),
@@ -74,6 +86,62 @@ class _ScannerScreenState extends State<ScannerScreen> {
       bottom: [if (demo) FilledButton(onPressed: _simulate, child: const Text('Simular leitura'))],
     );
   }
+}
+
+/// The camera was refused (or did not start): say why and how to fix it, instead of a black square.
+class _CameraError extends StatelessWidget {
+  const _CameraError({required this.denied, required this.onRetry});
+  final bool denied;
+  final VoidCallback onRetry;
+
+  static const _apps = MethodChannel('xdc.vigil/apps');
+
+  /// The app's page in the system settings (Android: app details; iOS: Settings › Vigil).
+  static Future<void> _openSettings() async {
+    try {
+      if (Platform.isAndroid) {
+        await _apps.invokeMethod<void>('settings');
+      } else if (Platform.isIOS) {
+        await launchUrl(Uri.parse('app-settings:'));
+      }
+    } catch (_) {
+      // Nothing else to try; the text says where the setting is.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: const Color(0xFF0A0C0D),
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(denied ? Icons.no_photography_outlined : Icons.videocam_off_outlined, size: 40, color: VigilColors.warn),
+          const SizedBox(height: 14),
+          Text(denied ? 'Sem acesso à câmara' : 'A câmara não arrancou',
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(
+            denied
+                ? 'O Vigil só usa a câmara para ler o QR code do Keel. Permita o acesso nas definições do sistema e volte aqui.'
+                : 'Feche outras aplicações que estejam a usar a câmara e tente de novo.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: Color(0xFFC6CCC8), height: 1.45),
+          ),
+          const SizedBox(height: 18),
+          Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+            if (denied)
+              FilledButton(
+                onPressed: _openSettings,
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 18)),
+                child: const Text('Abrir definições'),
+              ),
+            OutlinedButton(
+              onPressed: onRetry,
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 18)),
+              child: const Text('Tentar de novo'),
+            ),
+          ]),
+        ]),
+      );
 }
 
 class _Frame extends StatelessWidget {

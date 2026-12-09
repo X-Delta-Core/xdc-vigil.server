@@ -59,7 +59,9 @@ void main() {
   test('version.dart matches pubspec.yaml', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     final m = RegExp(r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)', multiLine: true).firstMatch(pubspec);
-    expect(m?.group(1), appVersion);
+    expect(m?.group(1), baseVersion);
+    // Without --dart-define the build is the base version.
+    expect(appVersion, baseVersion);
   });
 
   test('update platform ids match the Rust core', () {

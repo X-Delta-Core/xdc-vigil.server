@@ -4,7 +4,7 @@
 // Channel `xdc.vigil/tray`:
 //   update {"tooltip": String, "alert": bool}  -> refreshes the tooltip (and a balloon when alert flips on)
 // Clicking the icon sends `open` to Flutter, which expands the strip into the fleet drawer. Right-click shows
-// a menu: Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições (sent as `menu` with "add",
+// a menu: Abrir a frota, Adicionar servidor (código), Ligar telemóvel, Definições (sent as `menu` with "add",
 // "account" or "settings") and Sair do Vigil (closes the window).
 #ifndef VIGIL_TRAY_H_
 #define VIGIL_TRAY_H_

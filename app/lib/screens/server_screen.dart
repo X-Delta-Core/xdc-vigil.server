@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
+import '../core/keel_access.dart';
 import '../core/models.dart';
 import '../theme.dart';
 import '../widgets/device_image.dart';
@@ -89,10 +90,13 @@ class _ServerScreenState extends State<ServerScreen> {
     }
   }
 
+  /// Keel opens only through this server's tunnel: opened here first when needed (admins).
   Future<void> _openDashboard() => _run(() async {
         final core = AppScope.read(context).core;
-        if (core.isDemo) throw Exception('Em modo demonstração o Keel não é aberto.');
-        final link = await core.dashboardLink(s);
+        _tunnelPoll?.cancel();
+        final link = await keelLinkThroughTunnel(core, s, onTunnel: (t) {
+          if (mounted) setState(() => _tunnel = t);
+        });
         // The contract opens the one-time link in the system browser, where the Keel session cookie must live.
         await launchUrl(link, mode: LaunchMode.externalApplication);
       });
@@ -119,7 +123,8 @@ class _ServerScreenState extends State<ServerScreen> {
       builder: (c) => AlertDialog(
         backgroundColor: VigilColors.surface,
         title: Text('Remover ${s.name}?'),
-        content: const Text('Este dispositivo deixa de ter acesso. Para voltar a adicioná-lo é preciso um novo QR code do Keel.'),
+        content: Text('Este dispositivo deixa de ter acesso. Para voltar a adicioná-lo é preciso um novo QR code do Keel.'
+            '${(state.phoneLink?.computers.isNotEmpty ?? false) ? ' Os computadores ligados que o receberam deste telemóvel também o removem.' : ''}'),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Cancelar')),
           // Destructive: crit colour, never gold.
@@ -200,20 +205,33 @@ class _ServerScreenState extends State<ServerScreen> {
             SizedBox(
               height: 54,
               child: FilledButton.icon(
-                onPressed: _busy ? null : _openDashboard,
-                icon: const Icon(Icons.lock_outline, size: 18),
-                label: const Text('Abrir Keel', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                onPressed: _busy || (!s.isAdmin && _tunnel.phase != TunnelPhase.open) ? null : _openDashboard,
+                icon: _busy && _tunnel.phase == TunnelPhase.starting
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.background))
+                    : const Icon(Icons.lock_outline, size: 18),
+                label: Text(_busy && _tunnel.phase == TunnelPhase.starting ? 'A abrir o túnel…' : 'Abrir Keel',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
               ),
             ),
-            if (_tunnel.phase == TunnelPhase.open && _tunnel.expires != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Túnel aberto até ${TimeOfDay.fromDateTime(_tunnel.expires!).format(context)} · Abrir Keel usa o túnel',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontFamily: monoFamily, fontSize: 12, color: VigilColors.gold),
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                switch (_tunnel.phase) {
+                  TunnelPhase.open => _tunnel.expires != null
+                      ? 'Pelo túnel deste servidor · aberto até ${TimeOfDay.fromDateTime(_tunnel.expires!).format(context)}'
+                      : 'Pelo túnel deste servidor · aberto',
+                  TunnelPhase.starting => 'O túnel deste servidor está a abrir…',
+                  TunnelPhase.closed => s.isAdmin
+                      ? 'Abre sempre pelo túnel deste servidor (abre-o por $keelTunnelMinutes min se estiver fechado)'
+                      : 'Abre só pelo túnel, e o túnel está fechado. Peça a um administrador para o abrir.',
+                },
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontFamily: monoFamily,
+                    fontSize: 11.5,
+                    color: _tunnel.phase == TunnelPhase.open ? VigilColors.gold : VigilColors.muted),
               ),
+            ),
             if (s.plainHttp)
               const Padding(
                 padding: EdgeInsets.only(top: 12),

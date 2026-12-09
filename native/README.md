@@ -17,7 +17,7 @@ like that. Design: the Vigil canvas (boards Main and Desktop-States).
   - DPI comes from the primary monitor (`GetDpiForMonitor`). Transparency (anti-aliased corners) uses DWM.
   - It registers Ctrl+Alt+V and keeps the opt-in "Iniciar com o Windows" entry in the HKCU `Run` key.
 - `vigil_tray.{h,cpp}`: notification-area icon. A click opens the drawer. The right-click menu has Abrir a
-  frota, Adicionar servidor (código), Conta Vigil, Definições and Sair do Vigil. The tooltip carries the fleet
+  frota, Adicionar servidor (código), Ligar telemóvel, Definições and Sair do Vigil. The tooltip carries the fleet
   sentence, and a generic balloon appears on a critical alert (no server names).
 - Wiring: `app/windows/runner/CMakeLists.txt` compiles both files; `flutter_window.cpp` creates them after the
   plugins are registered and gives them the window messages first; `win32_window.cpp` creates the window with

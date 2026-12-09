@@ -25,12 +25,18 @@ class ServerRings extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-        dimension: size,
-        child: CustomPaint(
-          painter: _RingsPainter(cpu: cpu, memory: memory, disk: disk),
-          // The innermost ring's inner edge is at 0.30 * size from the centre; leave a small gap.
-          child: Center(child: ServerPhoto(kind, size: size * 0.56)),
+  Widget build(BuildContext context) => Semantics(
+        // The rings in words, for screen readers.
+        label: cpu == null
+            ? '${hardwareKindLabel(kind)}, sem valores'
+            : '${hardwareKindLabel(kind)}: CPU ${cpu!.round()} %, memória ${memory?.round() ?? 0} %, disco ${disk?.round() ?? 0} %',
+        child: SizedBox.square(
+          dimension: size,
+          child: CustomPaint(
+            painter: _RingsPainter(cpu: cpu, memory: memory, disk: disk),
+            // The innermost ring's inner edge is at 0.30 * size from the centre; leave a small gap.
+            child: Center(child: ExcludeSemantics(child: ServerPhoto(kind, size: size * 0.56))),
+          ),
         ),
       );
 }

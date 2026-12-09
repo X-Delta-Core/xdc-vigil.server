@@ -79,7 +79,7 @@ void VigilTray::ShowMenu() {
   HMENU menu = CreatePopupMenu();
   AppendMenuW(menu, MF_STRING, kOpen, L"Abrir a frota\tCtrl+Alt+V");
   AppendMenuW(menu, MF_STRING, kAdd, L"Adicionar servidor (código)");
-  AppendMenuW(menu, MF_STRING, kAccount, L"Conta Vigil");
+  AppendMenuW(menu, MF_STRING, kAccount, L"Ligar telemóvel");
   AppendMenuW(menu, MF_STRING, kSettings, L"Definições");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kQuit, L"Sair do Vigil");

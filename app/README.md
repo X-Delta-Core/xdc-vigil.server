@@ -105,11 +105,12 @@ below the top edge).
   - the fleet numbers and a search field.
 - **Server page:** a click on a server opens its page in place: Abrir Keel, the 15-minute tunnel (Administrador),
   and the Desempenho, Alertas and Acesso tabs.
-- **Sheets:** pairing (Receber de um telemóvel, Adicionar com código), Conta Vigil, Definições and Análise open
-  inside the drawer.
+- **Sheets:** pairing (Receber do telemóvel, Adicionar com código), Ligar telemóvel, Definições and Análise open
+  inside the drawer. Under the fleet numbers a status line shows when the data was last refreshed (click to
+  refresh), whether a phone is linked, and the version or a pending update.
 - **Closing:** the drawer closes when the pointer leaves (not while typing in the search field or while a sheet
   is open), on Esc, or with another click on the strip.
-- **Tray / menu bar:** Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições, Sair do Vigil.
+- **Tray / menu bar:** Abrir a frota, Adicionar servidor (código), Ligar telemóvel, Definições, Sair do Vigil.
 - **Start with the system:** a switch in Definições, off by default.
 
 The native side (window shape, click-through, tray, hotkey, start with the system) is described in
@@ -120,13 +121,29 @@ The native side (window shape, click-through, tray, hotkey, start with the syste
 - **Phone pairing:** scan Keel's QR code (`vigil://pair?v=1&u&t&k`) → code checked in Rust → claim → Keel's
   signature verified against the key in the QR code → 6-digit code shown → polls `pair/status` every 2 s for up
   to 5 min until the administrator approves in Keel. There is no way to type an address.
-- **Desktop add:** the desktop shows `vigil://delegate?...` with its own key and a one-time secret; an admin
-  phone scans it, calls `POST /api/vigil/v1/devices` on the chosen servers and hands the result to the desktop
-  over the LAN, sealed with the secret, with Keel's signature on each server (see `core/src/handoff.rs` and
-  contract section 6.1).
-- **Server page:** summary, alerts, *Abrir Keel* (one-time link opened in the system browser; only accepted on the
-  panel address or the currently open Keel tunnel) and, for administrators, a 15-minute tunnel: `POST` answers
-  `starting` and the app polls `GET /v1/tunnel` every 2 s for up to 90 s.
+- **Phone and computer, linked directly (no account):** there is no online Vigil account and nothing about the
+  user or their servers is stored on X Delta Core servers. The computer listens permanently (port 47390, the next
+  nine if taken) and shows `vigil://delegate?...` once (Definições › Ligar telemóvel): its own key, its Tailscale
+  and LAN addresses and a secret. The phone keeps that code in the keystore (Definições › Computadores). Whenever
+  it holds an Administrador pairing the computer lacks and the computer answers, it calls
+  `POST /api/vigil/v1/devices` on that server, keeps Keel's signed grant until delivered, and posts the grants
+  sealed with the secret (ChaCha20-Poly1305); the computer checks every Keel signature (`core/src/handoff.rs`,
+  contract 6.1). Runs after each pairing, when the app comes back to the foreground and every 2 minutes while
+  open. Keel is never asked twice for the same computer and server; operator pairings cannot be shared (Keel
+  rule). Each sync also sends a sealed request to `/vigil/link` (`core/src/handoff.rs` link messages, separate key
+  and direction): it carries the servers removed on the phone, which the computer revokes in Keel and forgets
+  (only servers that came from a phone, never one paired on the computer with a Keel code), and the computer
+  answers with the list it holds, so the phone shows what is really there ("Removido no computador" included).
+  On Windows the link page offers *Permitir na firewall*: one administrator prompt adds an inbound rule for
+  `vigil.exe`, TCP 47390-47399, private and Tailscale sources only (the per-user installer cannot).
+  `lib/sync/device_link.dart`, tests in `test/device_link_test.dart`.
+- **Server page:** summary, alerts, *Abrir Keel* and, for administrators, the tunnel. Keel's dashboard opens
+  **only through that server's own tunnel**, never on the panel's private or Tailscale address: the core reads
+  `GET /v1/tunnel` first and refuses (`tunnel closed`) before requesting a link; an administrator device opens
+  the tunnel (15 min, `POST` answers `starting`, polled every 2 s for up to 90 s) and then opens the one-time link
+  `<tunnel url><path>` in the system browser. An operator device cannot open tunnels and is told so
+  (`lib/core/keel_access.dart`, `core/src/client.rs` `dashboard`). Keel itself must also refuse the dashboard on
+  the private address (Keel repository).
 
 ## Private network
 
@@ -196,7 +213,10 @@ Prototype releases: every push to `main` that touches `app/`, `core/` or `.githu
 (latest) release tagged `v<version>-proto.<run number>`, with no secrets needed. Without `VIGIL_RELEASE_KEY` the
 manifest has no `.sig` and the in-app updater refuses it; without the Android keystore the APK carries the
 runner's debug key, which changes every run. The newest 5 prototype releases are kept. The manifest of such a
-release has `"channel": "prototype"` and `"tag"`; its `version` stays the pubspec version.
+release has `"channel": "prototype"` and `"tag"`. Its version is `MAJOR.MINOR.<run number>` of the pubspec version
+(e.g. `0.1.57`), built into the app with `--dart-define=VIGIL_VERSION`, `--build-name` and `--build-number`, so
+every push is newer than the installed app and the updater offers it (Windows, macOS, Android). For Android
+upgrades to install over the previous APK, the `ANDROID_KEYSTORE_*` secrets must exist (same key every run).
 
 Publishing a signed release: bump `version:` in `pubspec.yaml` and `lib/version.dart` (tests check they match),
 then push a tag `vX.Y.Z`. `.github/workflows/release.yml` builds Windows, macOS and Android, signs the manifest with

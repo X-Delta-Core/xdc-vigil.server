@@ -108,7 +108,7 @@ class _NotchShellState extends State<NotchShell> {
     DesktopWindow.listen(onOpen: () => _open(focusSearch: true), onMenu: (item) {
       _openSheet(switch (item) {
         'add' => NotchSheetKind.add,
-        'account' => NotchSheetKind.account,
+        'account' => NotchSheetKind.phone,
         _ => NotchSheetKind.settings,
       });
     });

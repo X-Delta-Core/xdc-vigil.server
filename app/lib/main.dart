@@ -2,13 +2,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import 'account/account_service.dart';
-import 'account/rust_account_api.dart';
 import 'app_state.dart';
 import 'core/core_factory.dart';
-import 'core/secure_store.dart';
 import 'core/vigil_core.dart';
 import 'desktop/desktop_window.dart';
 import 'desktop/notch_shell.dart';
@@ -26,28 +22,15 @@ Future<void> main() async {
   try {
     core = await createCore(demo: demoFromBuild);
   } catch (e) {
-    // Without the security core nothing real can run: fall back to demo mode and say so.
-    core = await createCore(demo: true);
-    startupError = 'Núcleo de segurança indisponível: $e';
+    // Without the security core nothing real can run. A published app never pretends with fake data:
+    // it shows what is wrong. Demo mode only exists when it was asked for at build time (VIGIL_DEMO).
+    runApp(_CoreMissingApp(error: '$e'));
+    return;
   }
   final state = AppState(core);
-  if (!core.isDemo) {
-    try {
-      final store = SecureAccountStore(SecureStore());
-      final account = AccountService(
-        api: await RustAccountApi.create(),
-        store: store,
-        localServers: () => state.servers,
-        handoffKey: core.devicePublicKey,
-        openBrowser: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication).then((_) {}),
-        platform: platformName,
-      );
-      await account.load();
-      state.attachAccount(account, store);
-    } catch (_) {
-      // The account is optional: without it everything else keeps working.
-    }
-  }
+  // No online account: nothing about the user or their servers is stored on X Delta Core servers. Phones and
+  // computers are linked directly (lib/sync/device_link.dart).
+  await state.startLink();
   // Desktop: no app window, the notch strip and its drawer (lib/desktop). Phones: the app screens.
   if (DesktopWindow.supported) {
     runApp(DesktopNotchApp(state: state, startupError: startupError));
@@ -59,7 +42,7 @@ Future<void> main() async {
 
 /// What `_VigilAppState.initState` does on phones, for the desktop shell.
 void _startBackground(AppState state) {
-  state.load().then((_) => state.account?.syncSoon());
+  state.load();
   if (!state.core.isDemo) {
     unawaited(Updater.markStarted());
     unawaited(state.updater.check());
@@ -77,16 +60,32 @@ class VigilApp extends StatefulWidget {
   State<VigilApp> createState() => _VigilAppState();
 }
 
-class _VigilAppState extends State<VigilApp> {
+class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    widget.state.load().then((_) => widget.state.account?.syncSoon());
+    WidgetsBinding.instance.addObserver(this);
+    widget.state.load().then((_) => widget.state.phoneLink?.syncSoon());
     if (!widget.state.core.isDemo) {
       // Tells a pending install script that this version started; then a quiet check for a newer release.
       unawaited(Updater.markStarted());
       unawaited(widget.state.updater.check());
     }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back in the foreground: fresh state, linked computers brought up to date, and a quiet update check.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s != AppLifecycleState.resumed || widget.state.core.isDemo) return;
+    unawaited(widget.state.refresh());
+    widget.state.phoneLink?.syncSoon();
+    unawaited(widget.state.updater.check());
   }
 
   @override
@@ -101,6 +100,41 @@ class _VigilAppState extends State<VigilApp> {
             Expanded(child: child ?? const SizedBox()),
           ]),
           home: const HomeScreen(),
+        ),
+      );
+}
+
+/// The security core (Rust) did not load: nothing can be paired or trusted, so say it plainly.
+class _CoreMissingApp extends StatelessWidget {
+  const _CoreMissingApp({required this.error});
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'XDC Vigil',
+        debugShowCheckedModeBanner: false,
+        theme: vigilTheme(),
+        home: Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.gpp_bad_outlined, size: 40),
+                    const SizedBox(height: 16),
+                    Text('O núcleo de segurança não carregou', style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 12),
+                    const Text('Sem ele a Vigil não consegue emparelhar nem confiar em nenhum servidor, por isso não abre. '
+                        'Instala a versão mais recente (no painel: Definições › Aplicação Vigil › Descarregar a aplicação).'),
+                    const SizedBox(height: 16),
+                    SelectableText(error, style: Theme.of(context).textTheme.bodySmall),
+                  ]),
+                ),
+              ),
+            ),
+          ),
         ),
       );
 }

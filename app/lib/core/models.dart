@@ -254,7 +254,7 @@ class DelegateTarget {
   final String platform;
   final String host;
 
-  /// The desktop's Keel device key from the QR code (`k`). With the optional account it finds the
-  /// desktop's mailbox (docs/account.md section 8).
+  /// The desktop's Keel device key from the QR code (`k`): identifies the same computer when its code is
+  /// scanned again (lib/sync/device_link.dart).
   final String desktopKey;
 }
