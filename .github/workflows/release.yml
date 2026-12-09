@@ -4,7 +4,7 @@ name: Release
 # Two ways to publish a GitHub Release with the same file names:
 #
 # 1. Prototype (automatic): every push to main that touches app/, core/ or the workflows builds everything and
-#    publishes a normal release tagged v<pubspec version>-proto.<run number>, titled "Vigil <version> (protótipo)",
+#    publishes a normal release when Android and Windows succeed, tagged v<version>-proto.<run number>,
 #    so /releases/latest/download/<name> always points at the newest build. It needs no secrets:
 #      - without VIGIL_RELEASE_KEY the manifest is published without a .sig (the app's updater refuses it, so
 #        prototype users update by installing again);
@@ -285,7 +285,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: sdkmanager 'platforms;android-36'
+      - name: Ensure Android SDK Platform 36
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is unavailable}}"
+          if ! test -s "$sdk/platforms/android-36/android.jar"; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'platforms;android-36'
+          fi
+          test -s "$sdk/platforms/android-36/android.jar"
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -324,11 +330,11 @@ jobs:
 
   publish:
     needs: [preflight, windows, macos, android]
-    # Protótipo: publica o que compilou (p.ex. só o APK quando o Windows ou o macOS falham). Versões assinadas: tudo ou nada.
+    # Android and Windows are required for every public release. Stable releases also require macOS.
     if: >-
-      always() && needs.preflight.result == 'success' && (
-        (needs.preflight.outputs.channel == 'prototype' && (needs.android.result == 'success' || needs.windows.result == 'success' || needs.macos.result == 'success'))
-        || (needs.windows.result == 'success' && needs.macos.result == 'success' && needs.android.result == 'success'))
+      always() && needs.preflight.result == 'success' &&
+      needs.windows.result == 'success' && needs.android.result == 'success' &&
+      (needs.preflight.outputs.channel == 'prototype' || needs.macos.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -349,13 +355,16 @@ jobs:
         env:
           CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
+          required=(Vigil-Setup-x64.exe vigil-windows-x64.zip vigil-android.apk)
+          if [ "$CHANNEL" != prototype ]; then
+            required+=(Vigil-macOS.dmg vigil-macos-universal.zip)
+          fi
           missing=0
-          for f in Vigil-Setup-x64.exe Vigil-macOS.dmg vigil-android.apk vigil-windows-x64.zip vigil-macos-universal.zip; do
+          for f in "${required[@]}"; do
             test -s "dist/$f" || { echo "missing dist/$f"; missing=1; }
           done
           ls -l dist
-          # um protótipo sai com o que compilou; uma versão assinada precisa de todos os ficheiros
-          if [ "$missing" = 1 ] && [ "$CHANNEL" != prototype ]; then exit 1; fi
+          test "$missing" = 0
       - name: Update manifest (signed when the release key exists)
         env:
           VIGIL_RELEASE_KEY: ${{ secrets.VIGIL_RELEASE_KEY }}
@@ -387,11 +396,13 @@ jobs:
             if [ "$CHANNEL" = prototype ]; then
               echo "Protótipo gerado automaticamente a partir de \`main\` (commit ${GITHUB_SHA:0:7})."
               echo
-              echo '- **Windows:** `Vigil-Setup-x64.exe` (sem administrador). O SmartScreen avisa: *Mais informações* › *Executar mesmo assim*.'
-              echo '- **macOS (Apple Silicon e Intel):** `Vigil-macOS.dmg`. Na primeira vez: botão direito no Vigil › *Abrir*, ou Definições do Sistema › Privacidade e segurança › *Abrir mesmo assim*.'
-              echo '- **Android:** `vigil-android.apk` (permita instalar apps desta fonte).'
-              if [ "$ANDROID_KEYSTORE" != true ]; then
-                echo '  Este APK é assinado com uma chave de teste que muda em cada protótipo: **desinstale a versão anterior do Vigil antes de instalar esta.**'
+              if test -s dist/Vigil-Setup-x64.exe; then echo '- **Windows:** `Vigil-Setup-x64.exe`.'; fi
+              if test -s dist/Vigil-macOS.dmg; then echo '- **macOS (Apple Silicon e Intel):** `Vigil-macOS.dmg`.'; fi
+              if test -s dist/vigil-android.apk; then
+                echo '- **Android:** `vigil-android.apk`.'
+                if [ "$ANDROID_KEYSTORE" != true ]; then
+                  echo '  O APK deste protótipo usa uma chave de teste que muda entre compilações. O Android só aceita atualizar por cima de uma instalação com a mesma chave.'
+                fi
               fi
               echo '- **iOS:** ainda não disponível.'
               echo

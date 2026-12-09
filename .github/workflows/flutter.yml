@@ -120,7 +120,13 @@ jobs:
       - name: Generate Rust bindings
         run: flutter_rust_bridge_codegen generate
       # Cargokit adds the Android Rust targets with rustup and uses the runner's NDK.
-      - run: sdkmanager 'platforms;android-36'
+      - name: Ensure Android SDK Platform 36
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is unavailable}}"
+          if ! test -s "$sdk/platforms/android-36/android.jar"; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'platforms;android-36'
+          fi
+          test -s "$sdk/platforms/android-36/android.jar"
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v5
         with:
