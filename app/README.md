@@ -61,7 +61,7 @@ As atualizações seguintes chegam dentro da aplicação (ver "Updates" abaixo).
 - Rust (stable, via rustup) and `flutter_rust_bridge_codegen` 2.11.1
 - Windows: Visual Studio 2022 (or Build Tools) with "Desktop development with C++", and **Developer Mode on**
   (Flutter plugins need symlinks): `start ms-settings:developers`
-- Android: Android SDK and NDK (Android Studio), JDK 17
+- Android: Android SDK Platform 36 and NDK (Android Studio), JDK 17
 - iOS / macOS: Xcode and CocoaPods (macOS only). iOS needs 15.5 or later (GoogleMLKit in mobile_scanner)
 
 ## Build and run
@@ -124,7 +124,7 @@ The native side (window shape, click-through, tray, hotkey, start with the syste
 - **Phone and computer, linked directly (no account):** there is no online Vigil account and nothing about the
   user or their servers is stored on X Delta Core servers. The computer listens permanently (port 47390, the next
   nine if taken) and shows `vigil://delegate?...` once (Definições › Ligar telemóvel): its own key, its Tailscale
-  and LAN addresses and a secret. The phone keeps that code in the keystore (Definições › Computadores). Whenever
+  addresses and a secret. The phone keeps that code in the keystore (Definições › Computadores). Whenever
   it holds an Administrador pairing the computer lacks and the computer answers, it calls
   `POST /api/vigil/v1/devices` on that server, keeps Keel's signed grant until delivered, and posts the grants
   sealed with the secret (ChaCha20-Poly1305); the computer checks every Keel signature (`core/src/handoff.rs`,
@@ -146,6 +146,9 @@ The native side (window shape, click-through, tray, hotkey, start with the syste
   the private address (Keel repository).
 
 ## Private network
+
+New phone-to-computer links require both devices to reach each other on Tailscale. Existing QR codes retain
+their original addresses. A Keel server still uses the private-network provider configured by its administrator.
 
 Keel answers Vigil only over a private network: Tailscale (recommended), NetBird, ZeroTier, the same LAN or
 another VPN. The QR code's address is the server's private address (usually `https://<host>.<tailnet>.ts.net`
@@ -187,8 +190,9 @@ Vigil updates itself from the GitHub Releases of `X-Delta-Core/xdc-vigil.server`
    - **Windows / Linux**: a script waits for Vigil to exit, unpacks the archive next to the install folder,
      renames the current folder to `<folder>.previous`, puts the new one in place and starts it. If the new
      version does not write its start-up marker within 60 s, the script stops it and restores the previous
-     version. *Acerca e atualizações › Voltar à versão anterior* restores `<folder>.previous` by hand. The log is
-     `update.log` in the app's support folder (`%APPDATA%\com.xdeltacore\vigil\updates` on Windows).
+     version. *Atualizações › Voltar à versão anterior* restores `<folder>.previous` by hand. The log is
+     `update.log` in the app's support folder (`%APPDATA%\X Delta Core\XDC Vigil\updates` on Windows). On
+     Windows the script also sets the new version on the installer's entry in Settings › Apps.
    - **macOS**: the same with the `.app` bundle, when the build is not sandboxed. The App Sandbox (as in
      `macos/Runner/*.entitlements`) does not let an app replace its own bundle, so sandboxed builds only show
      "update available" with a link to the release page.
@@ -198,6 +202,16 @@ Vigil updates itself from the GitHub Releases of `X-Delta-Core/xdc-vigil.server`
    - **iOS**: updates come only from the App Store or TestFlight. Vigil shows "update available" and opens the
      store link from the signed manifest (https `apps.apple.com` / `testflight.apple.com` only).
 5. Demo mode never checks or installs.
+
+In the app (`lib/update/update_banner.dart`): the **Atualizações** panel (phone Definições, desktop Definições)
+shows the version, the state and one main button: *Atualizar agora* downloads, verifies and installs in one go,
+with the three steps (Transferir, Verificar, Instalar), the MB received and the outcome; *Procurar atualizações*
+checks by hand; *Voltar à versão anterior* after a confirmation. A compact banner with *Atualizar* appears at the top
+of the phone fleet and of the desktop drawer whenever a version is available, and, after the restart, "Atualizado
+para X" once. The app checks at start, every 6 hours while open and (phones) when it comes back to the
+foreground. On Android, when "Install unknown apps" is not allowed yet, the verified APK is kept: after allowing it,
+*Instalar* goes straight to the system installer without downloading again. Errors are explained in plain words
+(no connection, GitHub limit, refused for security, no disk space).
 
 Release keys:
 
@@ -229,7 +243,7 @@ Release files (stable names, linked by Keel as `releases/latest/download/<name>`
 
 | File | Manifest `kind` | Use |
 |---|---|---|
-| `Vigil-Setup-x64.exe` | `installer` | Windows first install (Inno Setup, per user, `windows/installer/vigil.iss`) |
+| `Vigil-Setup-x64.exe` | `installer` | Windows first install (Vigil's own installer, per user, `windows/setup/`) |
 | `Vigil-macOS.dmg` | `installer` | macOS first install (`Vigil.app` + Applications link) |
 | `vigil-android.apk` | `update` | Android first install and in-app update |
 | `vigil-windows-x64.zip` | `update` | Windows in-app update (contents of the install folder) |
@@ -239,6 +253,25 @@ Release files (stable names, linked by Keel as `releases/latest/download/<name>`
 The Windows installer puts its uninstaller in `%LOCALAPPDATA%\Programs\Vigil Uninstall`, outside the install
 folder, so the updater's folder swap keeps it working; uninstalling also removes the updater's
 `Vigil.previous` / `.failed` / `.new` folders.
+
+The installer is Vigil's own (`windows/setup/vigil_setup.cpp`, no Windows wizard): a borderless dark window drawn
+with Direct2D in the app's look (the eye drawn from the logo's vector paths, gold buttons, switches and progress bar),
+crisp at every screen scale, in Portuguese or English from the Windows language. Screens: install (or "Atualizar"
+over an installed version, with both versions), the two options (start with Windows, desktop shortcut), progress,
+done ("Abrir o Vigil"), error ("Tentar de novo", log in `%TEMP%\vigil-setup.log`). It closes a running Vigil
+before replacing files and swaps the folder atomically (the old one comes back if the new one cannot be put in place).
+It writes the same Settings › Apps entry as before (`{1BEE10F7-...}_is1`, so the in-app updater and earlier
+installs keep working) and keeps a copy of itself without the payload as
+`%LOCALAPPDATA%\Programs\Vigil Uninstall\Uninstall Vigil.exe`. Uninstalling uses the same look: a confirmation with
+"Apagar também os dados do Vigil" (off by default; `%APPDATA%\X Delta Core\XDC Vigil`: device key, servers, phone
+links), progress and done; it closes Vigil, removes the shortcuts, the autostart value, the updater's folders and
+then its own folder. Silent use: `--silent` (with `--autostart`, `--desktop-icon`; uninstall: `--remove-data`).
+
+Building it: `cmake -S windows/setup -B build/setup -A x64`, `cmake --build build/setup --config Release`, then
+`build/setup/Release/vigil_setup.exe --pack build/windows/x64/runner/Release <version> Vigil-Setup-x64.exe` (the
+Release folder is LZMS-compressed into a resource of the copy). `vigil_setup.exe --render <folder>` writes every
+screen as PNG for design review. CI builds it, packs, signs (when the certificate exists) and runs a silent install
+and uninstall.
 
 ## Tests
 

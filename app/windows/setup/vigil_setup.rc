@@ -1,0 +1,38 @@
+// XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:0000000000000000 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+#pragma code_page(65001)
+#include <winres.h>
+#include "resource.h"
+
+IDI_APP_ICON ICON "../runner/resources/app_icon.ico"
+
+// asInvoker: a program called "setup" or "uninstall" would otherwise make Windows ask for administrator rights.
+1 RT_MANIFEST "vigil_setup.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "X Delta Core"
+            VALUE "FileDescription", "XDC Vigil Setup"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "vigil_setup"
+            VALUE "LegalCopyright", "(c) 2026 X Delta Core"
+            VALUE "OriginalFilename", "Vigil-Setup-x64.exe"
+            VALUE "ProductName", "XDC Vigil"
+            VALUE "ProductVersion", "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

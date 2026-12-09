@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/device_image.dart';
 import '../widgets/private_network.dart';
 import '../widgets/rings.dart';
+import '../widgets/server_insights.dart';
 import 'notch_shell.dart' show reasonFor;
 import 'notch_style.dart';
 
@@ -29,8 +30,9 @@ class NotchServerPage extends StatefulWidget {
 class _NotchServerPageState extends State<NotchServerPage> {
   int _tab = 0;
   List<Alert>? _alerts;
+  bool _alertsFailed = false;
   TunnelStatus _tunnel = const TunnelStatus(TunnelPhase.closed);
-  Timer? _tunnelPoll;
+  int _tunnelRevision = 0;
   Timer? _toastTimer;
   bool _busy = false;
   String? _toast;
@@ -44,11 +46,17 @@ class _NotchServerPageState extends State<NotchServerPage> {
     super.initState();
     _loadAlerts();
     _refreshTunnel();
+    // The tunnel opens and expires on the server's clock: keep its state (and "Abrir Keel") current.
+    _tunnelWatch = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!_busy) _refreshTunnel();
+    });
   }
+
+  Timer? _tunnelWatch;
 
   @override
   void dispose() {
-    _tunnelPoll?.cancel();
+    _tunnelWatch?.cancel();
     _toastTimer?.cancel();
     super.dispose();
   }
@@ -65,16 +73,22 @@ class _NotchServerPageState extends State<NotchServerPage> {
   Future<void> _loadAlerts() async {
     try {
       final a = await AppScope.read(context).core.alerts(s);
-      if (mounted) setState(() => _alerts = a);
+      if (mounted) {
+        setState(() {
+          _alerts = a;
+          _alertsFailed = false;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _alerts = const []);
+      if (mounted) setState(() => _alertsFailed = true);
     }
   }
 
   Future<void> _refreshTunnel() async {
+    final revision = ++_tunnelRevision;
     try {
       final t = await AppScope.read(context).core.tunnelStatus(s);
-      if (mounted) setState(() => _tunnel = t);
+      if (mounted && revision == _tunnelRevision) setState(() => _tunnel = t);
     } catch (_) {
       // Informative only.
     }
@@ -94,24 +108,24 @@ class _NotchServerPageState extends State<NotchServerPage> {
   /// The dashboard of exactly this server, always through this server's tunnel (opened first if needed).
   Future<void> _openKeel() => _run(() async {
         final core = AppScope.read(context).core;
-        _tunnelPoll?.cancel();
-        final wasOpen = _tunnel.phase == TunnelPhase.open;
+        _tunnelRevision++;
         final link = await keelLinkThroughTunnel(core, s, onTunnel: (t) {
           if (mounted) setState(() => _tunnel = t);
         });
-        await launchUrl(link, mode: LaunchMode.externalApplication);
+        if (!mounted) return;
+        if (!await launchUrl(link, mode: LaunchMode.externalApplication)) {
+          throw Exception('Não foi possível abrir o navegador.');
+        }
         if (mounted) {
-          _say(wasOpen
-              ? 'Keel de ${s.name} a abrir no browser, pelo túnel, com uma ligação de uso único.'
-              : 'Túnel de ${s.name} aberto por $keelTunnelMinutes min. Keel a abrir no browser.');
+          _say('Keel de ${s.name} a abrir no navegador pelo túnel.');
         }
       });
 
   /// After POST /v1/tunnel Keel answers `starting`; poll every 2 s for up to 90 s (contract section 6).
   Future<void> _toggleTunnel() => _run(() async {
         final core = AppScope.read(context).core;
+        _tunnelRevision++;
         if (_tunnel.phase != TunnelPhase.closed) {
-          _tunnelPoll?.cancel();
           await core.closeTunnel(s);
           if (mounted) {
             setState(() => _tunnel = const TunnelStatus(TunnelPhase.closed));
@@ -119,27 +133,11 @@ class _NotchServerPageState extends State<NotchServerPage> {
           }
           return;
         }
-        final t = await core.startTunnel(s, 15);
-        if (!mounted) return;
-        setState(() => _tunnel = t);
-        if (t.phase == TunnelPhase.starting) {
-          final deadline = DateTime.now().add(const Duration(seconds: 90));
-          _tunnelPoll = Timer.periodic(const Duration(seconds: 2), (timer) async {
-            if (!mounted || DateTime.now().isAfter(deadline)) {
-              timer.cancel();
-              if (mounted && _tunnel.phase == TunnelPhase.starting) {
-                setState(() => _tunnel = const TunnelStatus(TunnelPhase.closed));
-                _say('O túnel não abriu a tempo. Tente de novo.', error: true);
-              }
-              return;
-            }
-            await _refreshTunnel();
-            if (_tunnel.phase == TunnelPhase.open) {
-              timer.cancel();
-              _say('Túnel aberto durante 15 min.');
-            }
-          });
-        }
+        final t = await core.startTunnel(s, keelTunnelMinutes);
+        await waitForKeelTunnel(core, s, t, onTunnel: (status) {
+          if (mounted) setState(() => _tunnel = status);
+        });
+        if (mounted) _say('Túnel de ${s.name} aberto.');
       });
 
   Future<void> _remove() => _run(() async {
@@ -252,7 +250,7 @@ class _NotchServerPageState extends State<NotchServerPage> {
           const SizedBox(height: 14),
           if (state.offPrivateNetwork(s)) ...[PrivateNetworkNotice(state.core.networkKind(s.url)), const SizedBox(height: 12)],
           _Tabs(
-            tabs: ['Desempenho', 'Alertas${_alerts == null || _alerts!.isEmpty ? '' : ' (${_alerts!.length})'}', 'Acesso'],
+            tabs: ['Desempenho', 'Diagnóstico', 'Alertas${_alerts == null || _alerts!.isEmpty ? '' : ' (${_alerts!.length})'}', 'Acesso'],
             selected: _tab,
             onSelect: (i) => setState(() => _tab = i),
           ),
@@ -261,7 +259,27 @@ class _NotchServerPageState extends State<NotchServerPage> {
             child: SingleChildScrollView(
               child: switch (_tab) {
                 0 => _Performance(summary: sum),
-                1 => _Alerts(alerts: _alerts),
+                1 => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : () => _run(() async {
+                          await state.refresh();
+                          await _loadAlerts();
+                          await _refreshTunnel();
+                        }),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: const Text('Atualizar dados'),
+                      ),
+                    ),
+                    if (sum != null)
+                      ServerInsights(summary: sum, stale: health == Health.unknown)
+                    else
+                      const Muted('Dados do servidor indisponíveis.'),
+                  ]),
+                2 => _alertsFailed
+                    ? const Muted('Não foi possível obter os alertas. Atualize os dados em Diagnóstico.')
+                    : _Alerts(alerts: _alerts),
                 _ => _Access(server: s, tunnel: _tunnel),
               },
             ),

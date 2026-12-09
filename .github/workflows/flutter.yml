@@ -71,15 +71,21 @@ jobs:
         shell: bash
       - run: bash ../scripts/ci-annotate.sh 'flutter build windows' flutter build windows --debug
         shell: bash
-      # Validates windows/installer/vigil.iss on every change (the release workflow builds the real one).
-      - name: Installer script compiles
+      # Builds Vigil's own installer (windows/setup) on every change, packs the debug build and runs a silent
+      # install and uninstall (the release workflow packs the release build).
+      - name: Installer builds and installs
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
-          & $iscc /DAppVersion=0.0.0 '/DSourceDir=..\..\build\windows\x64\runner\Debug' windows\installer\vigil.iss
+          cmake -S windows/setup -B build/setup -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if (-not (Test-Path build\installer\Vigil-Setup-x64.exe)) { throw 'installer not produced' }
+          cmake --build build/setup --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $p = Start-Process -FilePath build/setup/Release/vigil_setup.exe -ArgumentList @('--pack', 'build/windows/x64/runner/Debug', '0.0.0', 'build\installer\Vigil-Setup-x64.exe') -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -or -not (Test-Path build\installer\Vigil-Setup-x64.exe)) { throw 'installer not produced' }
+          $i = Start-Process -FilePath build\installer\Vigil-Setup-x64.exe -ArgumentList '--silent' -Wait -PassThru
+          if ($i.ExitCode -or -not (Test-Path "$env:LOCALAPPDATA\Programs\Vigil\vigil.exe")) { Get-Content "$env:TEMP\vigil-setup.log" -ErrorAction SilentlyContinue; throw 'silent install failed' }
+          $u = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Vigil Uninstall\Uninstall Vigil.exe" -ArgumentList '--silent' -Wait -PassThru
+          if ($u.ExitCode -or (Test-Path "$env:LOCALAPPDATA\Programs\Vigil")) { Get-Content "$env:TEMP\vigil-setup.log" -ErrorAction SilentlyContinue; throw 'silent uninstall failed' }
       - uses: actions/upload-artifact@v5
         with:
           name: vigil-windows-debug
@@ -114,6 +120,7 @@ jobs:
       - name: Generate Rust bindings
         run: flutter_rust_bridge_codegen generate
       # Cargokit adds the Android Rust targets with rustup and uses the runner's NDK.
+      - run: sdkmanager 'platforms;android-36'
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v5
         with:

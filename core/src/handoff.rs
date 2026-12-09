@@ -234,66 +234,6 @@ pub fn check_bundle(plain: &[u8], desktop_key: &KeelKey, allow_loopback_http: bo
     Ok(bundle)
 }
 
-// ---- Automatic hand-off through the Vigil account (docs/account.md section 8.2) -------------------------
-//
-// When the phone delegates to a computer of the same account without any QR code, there is no secret `s`.
-// The bundle is then sealed to the computer's account box key (X25519), which the phone knows from the
-// account vault (the user compared 6 digits when that computer joined):
-//
-//   shared = X25519(eph, box); key = HKDF-SHA256(shared, salt = eph public || box,
-//            info = "XDC-VIGIL-HANDOFF-BOX-v1" || desktop Keel key); AAD = desktop Keel key
-//   sealed = eph public (32) || nonce (12) || ChaCha20-Poly1305(key, nonce, bundle, AAD)
-//
-// The computer checks every `keel_sig` exactly as for the LAN hand-off.
-
-pub const HANDOFF_BOX_LABEL: &[u8] = b"XDC-VIGIL-HANDOFF-BOX-v1";
-
-fn box_cipher(shared: &[u8; 32], eph_public: &[u8; 32], box_key: &[u8; 32], desktop_key: &KeelKey) -> Result<ChaCha20Poly1305> {
-    let salt = [eph_public.as_slice(), box_key.as_slice()].concat();
-    let mut info = HANDOFF_BOX_LABEL.to_vec();
-    info.extend_from_slice(&desktop_key.to_bytes());
-    let mut key = Zeroizing::new([0u8; 32]);
-    Hkdf::<Sha256>::new(Some(&salt), shared).expand(&info, &mut key[..]).map_err(|_| Error::Seal)?;
-    Ok(ChaCha20Poly1305::new(Key::from_slice(&key[..])))
-}
-
-/// Phone: seals a bundle for a computer of the same account.
-pub fn seal_for_box(bundle: &HandoffBundle, desktop_key: &KeelKey, desktop_box: &[u8; 32]) -> Result<Vec<u8>> {
-    use crate::vault::BoxKey;
-    crate::vault::check_box_key(desktop_box)?;
-    let eph = BoxKey::generate()?;
-    let eph_public = eph.public_bytes();
-    let shared = eph.agree_with(desktop_box)?;
-    let plain = Zeroizing::new(serde_json::to_vec(bundle).map_err(|_| Error::Seal)?);
-    let mut nonce = [0u8; 12];
-    OsRng.try_fill_bytes(&mut nonce).map_err(|_| Error::Random)?;
-    let aad = desktop_key.to_bytes();
-    let sealed = box_cipher(&shared, &eph_public, desktop_box, desktop_key)?
-        .encrypt(Nonce::from_slice(&nonce), Payload { msg: &plain, aad: &aad })
-        .map_err(|_| Error::Seal)?;
-    let out = [eph_public.as_slice(), nonce.as_slice(), &sealed].concat();
-    if out.len() > MAX_BUNDLE_BYTES {
-        return Err(Error::InvalidInput("bundle too large"));
-    }
-    Ok(out)
-}
-
-/// Computer: opens a bundle sealed to its box key and checks it. Any failure rejects the whole bundle.
-pub fn open_from_box(data: &[u8], desktop_key: &KeelKey, own_box: &crate::vault::BoxKey, allow_loopback_http: bool) -> Result<HandoffBundle> {
-    if data.len() < 32 + 12 + 16 || data.len() > MAX_BUNDLE_BYTES {
-        return Err(Error::Seal);
-    }
-    let eph_public: [u8; 32] = data[..32].try_into().map_err(|_| Error::Seal)?;
-    let shared = own_box.agree_with(&eph_public).map_err(|_| Error::Seal)?;
-    let aad = desktop_key.to_bytes();
-    let plain = Zeroizing::new(
-        box_cipher(&shared, &eph_public, &own_box.public_bytes(), desktop_key)?
-            .decrypt(Nonce::from_slice(&data[32..44]), Payload { msg: &data[44..], aad: &aad })
-            .map_err(|_| Error::Seal)?,
-    );
-    check_bundle(&plain, desktop_key, allow_loopback_http)
-}
-
 /// One server in the hand-off: the desktop's binding plus Keel's signature over the delegation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandoffEntry {
@@ -377,29 +317,6 @@ mod tests {
 
     fn hex(bytes: &[u8]) -> String {
         bytes.iter().map(|b| format!("{b:02x}")).collect()
-    }
-
-    #[test]
-    fn account_box_handoff() {
-        use crate::vault::BoxKey;
-        let desk = DeviceKey::from_seed(&[7u8; 32]).unwrap();
-        let desk_key = KeelKey::from_bytes(&desk.public_bytes()).unwrap();
-        let own_box = BoxKey::from_secret(&[11u8; 32]).unwrap();
-        let sealed = seal_for_box(&bundle(), &desk_key, &own_box.public_bytes()).unwrap();
-        assert_eq!(open_from_box(&sealed, &desk_key, &own_box, false).unwrap(), bundle());
-        // Another computer's box key, or another Keel key as AAD, cannot open it.
-        assert_eq!(open_from_box(&sealed, &desk_key, &BoxKey::from_secret(&[12u8; 32]).unwrap(), false).unwrap_err(), Error::Seal);
-        let other = KeelKey::from_bytes(&DeviceKey::from_seed(&[8u8; 32]).unwrap().public_bytes()).unwrap();
-        assert!(open_from_box(&sealed, &other, &own_box, false).is_err());
-        let mut bad = sealed.clone();
-        bad[40] ^= 1;
-        assert_eq!(open_from_box(&bad, &desk_key, &own_box, false).unwrap_err(), Error::Seal);
-        // A grant Keel did not sign is refused even when the box opens.
-        let forged = signed_by(&DeviceKey::from_seed(&[1u8; 32]).unwrap(), &DeviceKey::from_seed(&[9u8; 32]).unwrap());
-        let sealed = seal_for_box(&forged, &desk_key, &own_box.public_bytes()).unwrap();
-        assert_eq!(open_from_box(&sealed, &desk_key, &own_box, false).unwrap_err(), Error::KeelSignature);
-        // The LAN seal and the box seal are different formats: one never opens as the other.
-        assert!(offer().open(&sealed, false).is_err());
     }
 
     #[test]

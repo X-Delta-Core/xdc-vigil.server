@@ -44,22 +44,10 @@ Future<InternetAddress?> lanAddress() async {
   return null;
 }
 
-/// Addresses a phone can reach this computer on: its Tailscale address first (it does not change and works
-/// from anywhere on the tailnet), then its LAN addresses. At most four (core/src/handoff.rs MAX_HOSTS).
+/// New phone links advertise only Tailscale addresses. Saved QR codes can still contain LAN addresses.
 Future<List<InternetAddress>> linkAddresses() async {
   final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
-  final tailscale = <InternetAddress>[];
-  final lan = <InternetAddress>[];
-  for (final i in interfaces) {
-    for (final a in i.addresses) {
-      if (isTailscaleIPv4(a)) {
-        tailscale.add(a);
-      } else if (isPrivateIPv4(a)) {
-        lan.add(a);
-      }
-    }
-  }
-  return [...tailscale, ...lan].take(4).toList();
+  return interfaces.expand((interface) => interface.addresses).where(isTailscaleIPv4).take(4).toList();
 }
 
 /// Desktop side: a one-shot listener. [onPayload] returns true when the payload was accepted;

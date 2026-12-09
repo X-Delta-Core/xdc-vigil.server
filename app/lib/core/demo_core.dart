@@ -76,6 +76,7 @@ class DemoCore implements VigilCore {
   Future<Summary> summary(PairedServer server) async {
     await _delay(200);
     final s = _summaries[server.id] ?? (cpu: 8.0, mem: 20.0, disk: 15.0, up: 0, down: 0, alerts: 0, days: 0);
+    final now = DateTime.now();
     return Summary(
       name: server.name,
       version: '1.0 (demo)',
@@ -92,6 +93,15 @@ class DemoCore implements VigilCore {
       alertsDanger: s.down,
       alertsWarning: s.alerts - s.down,
       hardware: server.hardware,
+      history: [
+        for (var i = 12; i >= 0; i--)
+          (at: now.subtract(Duration(minutes: i * 5)), cpu: (s.cpu - i % 4 * 3).clamp(0, 100).toDouble(),
+           memory: s.mem - i % 3, disk: s.disk - i * .12),
+      ],
+      sites: [
+        for (var i = 1; i <= s.up + s.down; i++)
+          (name: 'site-$i.${server.name}.example', published: i <= s.up),
+      ],
     );
   }
 
@@ -111,29 +121,34 @@ class DemoCore implements VigilCore {
   @override
   Future<Uri> dashboardLink(PairedServer server) async => Uri.parse('${server.url}/?demo=1');
 
-  DateTime? _tunnelUntil;
-  int _tunnelPolls = 0;
+  final _tunnels = <String, ({DateTime until, int polls})>{};
 
   @override
   Future<TunnelStatus> tunnelStatus(PairedServer server) async {
     await _delay(200);
-    if (_tunnelUntil == null) return const TunnelStatus(TunnelPhase.closed);
-    if (++_tunnelPolls < 3) return const TunnelStatus(TunnelPhase.starting);
-    return TunnelStatus(TunnelPhase.open, 'https://demo-tunnel.example', _tunnelUntil);
+    final tunnel = _tunnels[server.id];
+    if (tunnel == null || !tunnel.until.isAfter(DateTime.now())) {
+      _tunnels.remove(server.id);
+      return const TunnelStatus(TunnelPhase.closed);
+    }
+    if (tunnel.polls < 2) {
+      _tunnels[server.id] = (until: tunnel.until, polls: tunnel.polls + 1);
+      return const TunnelStatus(TunnelPhase.starting);
+    }
+    return TunnelStatus(TunnelPhase.open, 'https://${server.id}.example', tunnel.until);
   }
 
   @override
   Future<TunnelStatus> startTunnel(PairedServer server, int minutes) async {
     await _delay();
-    _tunnelUntil = DateTime.now().add(Duration(minutes: minutes));
-    _tunnelPolls = 0;
+    _tunnels[server.id] = (until: DateTime.now().add(Duration(minutes: minutes)), polls: 0);
     return const TunnelStatus(TunnelPhase.starting);
   }
 
   @override
   Future<void> closeTunnel(PairedServer server) async {
     await _delay();
-    _tunnelUntil = null;
+    _tunnels.remove(server.id);
   }
 
   @override

@@ -12,6 +12,7 @@ import '../widgets/device_image.dart';
 import '../widgets/pair_chrome.dart' show VigilBackButton;
 import '../widgets/private_network.dart';
 import '../widgets/rings.dart';
+import '../widgets/server_insights.dart';
 
 /// Server page: summary, alerts, open the Keel dashboard and (admins) the access tunnel.
 class ServerScreen extends StatefulWidget {
@@ -24,8 +25,9 @@ class ServerScreen extends StatefulWidget {
 
 class _ServerScreenState extends State<ServerScreen> {
   List<Alert>? _alerts;
+  bool _alertsFailed = false;
   TunnelStatus _tunnel = const TunnelStatus(TunnelPhase.closed);
-  Timer? _tunnelPoll;
+  int _tunnelRevision = 0;
   bool _busy = false;
 
   PairedServer get s => widget.server;
@@ -35,47 +37,41 @@ class _ServerScreenState extends State<ServerScreen> {
     super.initState();
     _loadAlerts();
     _refreshTunnel();
+    // The tunnel opens and expires on the server's clock: keep its state (and "Abrir Keel") current.
+    _tunnelWatch = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!_busy) _refreshTunnel();
+    });
   }
+
+  Timer? _tunnelWatch;
 
   @override
   void dispose() {
-    _tunnelPoll?.cancel();
+    _tunnelWatch?.cancel();
     super.dispose();
   }
 
   Future<void> _refreshTunnel() async {
+    final revision = ++_tunnelRevision;
     try {
       final t = await AppScope.read(context).core.tunnelStatus(s);
-      if (mounted) setState(() => _tunnel = t);
+      if (mounted && revision == _tunnelRevision) setState(() => _tunnel = t);
     } catch (_) {
       // Tunnel state is informative only.
     }
   }
 
-  /// After `POST /v1/tunnel` Keel answers `starting`; poll every 2 s for up to 90 s (contract section 6).
-  void _pollTunnel() {
-    _tunnelPoll?.cancel();
-    final deadline = DateTime.now().add(const Duration(seconds: 90));
-    _tunnelPoll = Timer.periodic(const Duration(seconds: 2), (timer) async {
-      if (!mounted || DateTime.now().isAfter(deadline)) {
-        timer.cancel();
-        if (mounted && _tunnel.phase == TunnelPhase.starting) {
-          setState(() => _tunnel = const TunnelStatus(TunnelPhase.closed));
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('O túnel não abriu a tempo. Tente de novo.')));
-        }
-        return;
-      }
-      await _refreshTunnel();
-      if (_tunnel.phase != TunnelPhase.starting) timer.cancel();
-    });
-  }
-
   Future<void> _loadAlerts() async {
     try {
       final a = await AppScope.read(context).core.alerts(s);
-      if (mounted) setState(() => _alerts = a);
+      if (mounted) {
+        setState(() {
+          _alerts = a;
+          _alertsFailed = false;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _alerts = const []);
+      if (mounted) setState(() => _alertsFailed = true);
     }
   }
 
@@ -93,25 +89,28 @@ class _ServerScreenState extends State<ServerScreen> {
   /// Keel opens only through this server's tunnel: opened here first when needed (admins).
   Future<void> _openDashboard() => _run(() async {
         final core = AppScope.read(context).core;
-        _tunnelPoll?.cancel();
+        _tunnelRevision++;
         final link = await keelLinkThroughTunnel(core, s, onTunnel: (t) {
           if (mounted) setState(() => _tunnel = t);
         });
         // The contract opens the one-time link in the system browser, where the Keel session cookie must live.
-        await launchUrl(link, mode: LaunchMode.externalApplication);
+        if (!mounted) return;
+        if (!await launchUrl(link, mode: LaunchMode.externalApplication)) {
+          throw Exception('Não foi possível abrir o navegador.');
+        }
       });
 
   Future<void> _toggleTunnel() => _run(() async {
         final core = AppScope.read(context).core;
+        _tunnelRevision++;
         if (_tunnel.phase != TunnelPhase.closed) {
-          _tunnelPoll?.cancel();
           await core.closeTunnel(s);
           if (mounted) setState(() => _tunnel = const TunnelStatus(TunnelPhase.closed));
         } else {
-          final t = await core.startTunnel(s, 15);
-          if (!mounted) return;
-          setState(() => _tunnel = t);
-          if (t.phase == TunnelPhase.starting) _pollTunnel();
+          final t = await core.startTunnel(s, keelTunnelMinutes);
+          await waitForKeelTunnel(core, s, t, onTunnel: (status) {
+            if (mounted) setState(() => _tunnel = status);
+          });
         }
       });
 
@@ -261,25 +260,39 @@ class _ServerScreenState extends State<ServerScreen> {
                 _ActionTile(
                   label: 'Atualizar',
                   sub: 'pedir o estado agora',
-                  onTap: _busy
-                      ? null
-                      : () async {
+                  onTap: _busy ? null : () => _run(() async {
                           await state.refresh();
                           await _loadAlerts();
-                        },
+                          await _refreshTunnel();
+                        }),
                 ),
-                _ActionTile(label: 'Remover', sub: 'deste dispositivo', critical: true, onTap: _busy ? null : _unpair),
               ],
             ),
             const SizedBox(height: 20),
+            if (summary != null) ...[
+              ServerInsights(summary: summary, stale: health == Health.unknown),
+              const SizedBox(height: 20),
+            ],
             const Text('ALERTAS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
             const SizedBox(height: 10),
-            if (_alerts == null)
+            if (_alertsFailed)
+              const Muted('Não foi possível obter os alertas. Use Atualizar para tentar de novo.', size: 13)
+            else if (_alerts == null)
               const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: VigilColors.gold)))
             else if (_alerts!.isEmpty)
               const Muted('Sem alertas abertos.', size: 13)
             else
               for (final a in _alerts!) _AlertTile(a),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: VigilColors.critical),
+                onPressed: _busy ? null : _unpair,
+                icon: const Icon(Icons.link_off_rounded, size: 18),
+                label: const Text('Remover deste dispositivo'),
+              ),
+            ),
           ]),
         ),
       ),
@@ -342,11 +355,10 @@ class _MachineCard extends StatelessWidget {
 
 /// Quick action (canvas: min 72 tall, radius 16; critical in coral).
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.label, required this.sub, required this.onTap, this.critical = false, this.subColour});
+  const _ActionTile({required this.label, required this.sub, required this.onTap, this.subColour});
   final String label;
   final String sub;
   final VoidCallback? onTap;
-  final bool critical;
   final Color? subColour;
 
   @override
@@ -358,12 +370,12 @@ class _ActionTile extends StatelessWidget {
           decoration: BoxDecoration(
             color: VigilColors.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: critical ? VigilColors.critical.withValues(alpha: 0.4) : VigilColors.line),
+            border: Border.all(color: VigilColors.line),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: onTap == null ? VigilColors.muted : (critical ? VigilColors.critical : VigilColors.text))),
+            Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: onTap == null ? VigilColors.muted : VigilColors.text)),
             const SizedBox(height: 3),
-            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: subColour ?? (critical ? VigilColors.critical : VigilColors.muted))),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: subColour ?? VigilColors.muted)),
           ]),
         ),
       );

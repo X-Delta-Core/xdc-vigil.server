@@ -116,6 +116,7 @@ bool VigilTray::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
   switch (LOWORD(lparam)) {
     case NIN_SELECT:
     case NIN_KEYSELECT:
+    case NIN_BALLOONUSERCLICK:  // The "Alerta num servidor" notification: open the fleet to see which one.
     case WM_LBUTTONUP:
       // The strip is always on screen; a click on the icon opens the fleet drawer.
       SetForegroundWindow(window_);

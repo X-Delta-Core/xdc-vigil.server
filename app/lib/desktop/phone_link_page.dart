@@ -8,7 +8,7 @@ import 'firewall.dart';
 import 'notch_style.dart';
 
 /// Computer: link a phone once (QR code), then every server paired on that phone arrives here by itself.
-/// Nothing passes through X Delta Core: the phone delivers straight to this computer over Tailscale or the LAN.
+/// The phone delivers straight to this computer over Tailscale, without a relay.
 class PhoneLinkPage extends StatefulWidget {
   const PhoneLinkPage({super.key});
 
@@ -109,7 +109,7 @@ class _PhoneLinkPageState extends State<PhoneLinkPage> {
               const SizedBox(height: 10),
               const Text(
                 'Sem conta e sem servidores da X Delta Core: o telemóvel entrega diretamente a este computador, cifrado, pelo '
-                'Tailscale ou pela rede local. Cada servidor regista a chave própria deste computador, revogável no Keel.',
+                'Tailscale, na mesma tailnet. Cada servidor regista a chave própria deste computador, revogável no Keel.',
                 style: TextStyle(fontSize: 12.5, color: VigilColors.muted, height: 1.45),
               ),
               if (_error != null) ...[
@@ -135,7 +135,7 @@ class _PhoneLinkPageState extends State<PhoneLinkPage> {
           child: Column(children: [
             _row('Estado', r == null ? 'Indisponível' : (r.listening ? 'À escuta na porta ${r.port}' : (r.error ?? 'Parado')),
                 colour: r != null && r.listening ? VigilColors.ok : VigilColors.warn),
-            _row('Telemóveis ligados', r == null || r.linkedCodes == 0 ? 'Nenhum código ativo' : '${r.linkedCodes} ${r.linkedCodes == 1 ? 'código ativo' : 'códigos ativos'}'),
+            _row('Telemóveis ligados', r == null || r.linkedPhones == 0 ? 'Nenhum ainda' : '${r.linkedPhones}'),
             _row('Última entrega', r == null || r.log.isEmpty ? 'Ainda nenhuma' : '${hm(r.log.first.at)} · ${r.log.first.count} ${r.log.first.count == 1 ? 'servidor' : 'servidores'}'),
             if (_firewall != null)
               _row('Firewall do Windows', _firewall! ? 'Telemóveis autorizados (só redes privadas e Tailscale)' : 'Ainda não autorizado',
@@ -163,7 +163,7 @@ class _PhoneLinkPageState extends State<PhoneLinkPage> {
           ]),
         ],
         const SizedBox(height: 14),
-        if (r != null && r.linkedCodes > 0)
+        if (r != null && r.linkedPhones > 0)
           _confirmForget
               ? Row(children: [
                   const Expanded(

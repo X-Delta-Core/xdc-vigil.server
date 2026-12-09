@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vigil/app_state.dart';
 import 'package:vigil/core/demo_core.dart';
+import 'package:vigil/core/keel_access.dart';
+import 'package:vigil/core/models.dart';
 import 'package:vigil/desktop/desktop_window.dart';
 import 'package:vigil/desktop/notch_shell.dart';
 
@@ -80,8 +82,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Abrir Keel'), findsOneWidget);
     expect(find.text('Desempenho'), findsOneWidget);
+    await tester.tap(find.text('Diagnóstico'));
+    await tester.pumpAndSettle();
+    expect(find.text('6 de 6 sites publicados'), findsOneWidget);
+    expect(find.text('Copiar resumo'), findsOneWidget);
     await tester.tap(find.text('Frota'));
     await tester.pumpAndSettle();
     expect(find.text('Emparelhar'), findsOneWidget);
+  });
+
+  test('two demo servers keep independent tunnels and addresses', () async {
+    final core = DemoCore();
+    final servers = (await core.loadServers()).where((server) => server.isAdmin).take(2).toList();
+    final results = await Future.wait([
+      for (final server in servers)
+        core.startTunnel(server, keelTunnelMinutes).then(
+            (status) => waitForKeelTunnel(core, server, status, poll: Duration.zero)),
+    ]);
+
+    expect(results.map((result) => result.url).toSet(), hasLength(2));
+    await core.closeTunnel(servers.first);
+    expect((await core.tunnelStatus(servers.first)).phase, TunnelPhase.closed);
+    expect((await core.tunnelStatus(servers.last)).phase, TunnelPhase.open);
   });
 }

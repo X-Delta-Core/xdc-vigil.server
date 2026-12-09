@@ -33,7 +33,22 @@ bool canSelfInstall() {
 const String releaseDownloadPrefix = 'https://github.com/X-Delta-Core/xdc-vigil.server/releases/download/';
 const String releasesPage = 'https://github.com/X-Delta-Core/xdc-vigil.server/releases';
 
-enum UpdatePhase { idle, checking, upToDate, available, downloading, verifying, installing, failed }
+enum UpdatePhase {
+  idle,
+  checking,
+  upToDate,
+  available,
+  downloading,
+  verifying,
+  installing,
+
+  /// Android: Vigil may not install apps yet; the system setting was opened.
+  needsPermission,
+
+  /// Android: the system installer is open and waits for the user.
+  waitingInstaller,
+  failed,
+}
 
 /// Check, download, verify, install. Every byte that gets installed is verified in Rust against the release
 /// key pinned in the core; see core/src/update.rs and app/README.md ("Updates").
@@ -47,13 +62,86 @@ class Updater extends ChangeNotifier {
   String? message;
   bool enabled = false;
 
+  /// Bytes received while downloading (for "12,3 de 40,1 MB").
+  int received = 0;
+
+  /// When the last check finished.
+  DateTime? lastChecked;
+
+  /// The version this copy replaced, when it started for the first time after an update (shown once).
+  String? updatedFrom;
+
+  /// A download already verified for [offer] (Android retries after the permission without downloading again).
+  File? _verified;
+  Timer? _periodic;
+
   static const _channel = MethodChannel('xdc.vigil/update');
+
+  /// How often an open app checks again (desktop runs all day; a phone checks on start and on resume too).
+  static const checkEvery = Duration(hours: 6);
+
+  bool get busy => phase == UpdatePhase.downloading || phase == UpdatePhase.verifying || phase == UpdatePhase.installing;
 
   void _set(UpdatePhase p, {String? msg, double? prog}) {
     phase = p;
     message = msg;
     progress = prog;
     notifyListeners();
+  }
+
+  /// Start-up: remembers the running version, notices that an update just happened, checks now and every
+  /// [checkEvery] while the app is open.
+  Future<void> start() async {
+    if (core.isDemo) return;
+    try {
+      final d = await _dir();
+      final f = File('${d.path}${Platform.pathSeparator}installed-version');
+      final before = await f.exists() ? (await f.readAsString()).trim() : null;
+      if (before != null && before.isNotEmpty && before != appVersion) {
+        updatedFrom = before;
+        notifyListeners();
+      }
+      await f.writeAsString(appVersion);
+    } catch (_) {
+      // Only the "updated" notice depends on it.
+    }
+    unawaited(check());
+    _periodic?.cancel();
+    _periodic = Timer.periodic(checkEvery, (_) {
+      if (!busy) check();
+    });
+  }
+
+  /// Stops the periodic check (the app is closing).
+  void stop() {
+    _periodic?.cancel();
+    _periodic = null;
+  }
+
+  void dismissUpdated() {
+    updatedFrom = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _periodic?.cancel();
+    super.dispose();
+  }
+
+  /// What went wrong, in words for the user (the technical detail stays in the log of the Rust error).
+  static String friendly(Object e) {
+    final t = e.toString();
+    if (t.contains('network error') || t.contains('SocketException') || t.contains('Failed host lookup') || t.contains('timed out')) {
+      return 'Sem ligação ao GitHub. Verifique a internet e tente de novo.';
+    }
+    if (t.contains('HTTP 403') || t.contains('HTTP 429')) return 'O GitHub limitou os pedidos. Tente de novo dentro de alguns minutos.';
+    if (t.contains('update refused')) {
+      return 'A atualização foi recusada por segurança (assinatura, versão ou ficheiro não conferem). Nada foi instalado.';
+    }
+    if (t.contains('maior do que o anunciado')) return 'O ficheiro transferido não corresponde ao anunciado. Nada foi instalado.';
+    if (t.contains('No space') || t.contains('errno = 28')) return 'Sem espaço em disco para a transferência.';
+    return t.split('\n').first;
   }
 
   /// Folder for downloads, backups bookkeeping and the start-up marker.
@@ -78,19 +166,34 @@ class Updater extends ChangeNotifier {
 
   Future<void> check({bool quiet = true}) async {
     final platform = updatePlatform();
-    if (core.isDemo || platform == null) return;
+    if (core.isDemo || platform == null || busy || phase == UpdatePhase.checking) return;
     enabled = await core.updatesEnabled();
     if (!enabled) {
       if (!quiet) _set(UpdatePhase.failed, msg: 'Esta versão não tem chave de atualização configurada.');
       return;
     }
-    _set(UpdatePhase.checking);
+    // A quiet check never hides an offer or a pending Android install behind a spinner.
+    final before = phase;
+    if (!quiet || before == UpdatePhase.idle || before == UpdatePhase.upToDate) _set(UpdatePhase.checking);
     try {
-      offer = await core.checkUpdate(currentVersion: appVersion, platform: platform);
-      _set(offer == null ? UpdatePhase.upToDate : UpdatePhase.available);
+      final found = await core.checkUpdate(currentVersion: appVersion, platform: platform);
+      lastChecked = DateTime.now();
+      if (found?.version != offer?.version) _verified = null;
+      offer = found;
+      if (found == null) {
+        _set(UpdatePhase.upToDate);
+      } else if (before == UpdatePhase.needsPermission || before == UpdatePhase.waitingInstaller) {
+        _set(before, msg: message);
+      } else {
+        _set(UpdatePhase.available);
+      }
     } catch (e) {
-      // A quiet start-up check that fails (offline, rate limit) stays silent.
-      _set(quiet ? UpdatePhase.idle : UpdatePhase.failed, msg: e.toString());
+      // A quiet check that fails (offline, rate limit) keeps what was shown before.
+      if (quiet) {
+        _set(before == UpdatePhase.checking ? UpdatePhase.idle : before, msg: message);
+      } else {
+        _set(UpdatePhase.failed, msg: friendly(e));
+      }
     }
   }
 
@@ -113,26 +216,42 @@ class Updater extends ChangeNotifier {
     try {
       final dir = Platform.isAndroid ? await getTemporaryDirectory() : await _dir();
       final file = File('${dir.path}${Platform.pathSeparator}${info.assetName}');
-      await _download(Uri.parse(url), file, info.assetSize);
+      if (_verified?.path != file.path || !await file.exists()) {
+        await _download(Uri.parse(url), file, info.assetSize);
+      }
 
       _set(UpdatePhase.verifying);
-      // Signature, newer version, platform and SHA-256 of the file, all re-checked in Rust.
+      // Signature, newer version, platform and SHA-256 of the file, all re-checked in Rust (also when the
+      // verified file is reused: it could have been changed on disk in between).
       await core.verifyUpdate(info, currentVersion: appVersion, platform: platform, path: file.path);
+      _verified = file;
 
       _set(UpdatePhase.installing);
       if (Platform.isAndroid) {
         // The system installer shows its own confirmation and checks the APK signing certificate.
-        await _channel.invokeMethod<void>('installApk', {'path': file.path});
-        _set(UpdatePhase.available);
+        try {
+          await _channel.invokeMethod<void>('installApk', {'path': file.path});
+        } on PlatformException catch (e) {
+          if (e.code == 'needs_permission') {
+            _set(UpdatePhase.needsPermission,
+                msg: 'Abriu-se a definição «Instalar apps desconhecidas». Permita o Vigil, volte e carregue em Instalar.');
+            return;
+          }
+          rethrow;
+        }
+        _set(UpdatePhase.waitingInstaller, msg: 'Confirme a instalação no ecrã do Android. O Vigil reabre na nova versão.');
         return;
       }
+      // Desktop: the window closes and the new version opens by itself; let the "a reiniciar" state show first.
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
       await _installDesktop(file, info.version);
     } catch (e) {
-      _set(UpdatePhase.failed, msg: e.toString());
+      _set(UpdatePhase.failed, msg: friendly(e));
     }
   }
 
   Future<void> _download(Uri url, File dest, int expected) async {
+    received = 0;
     _set(UpdatePhase.downloading, prog: 0);
     final part = File('${dest.path}.part');
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
@@ -149,8 +268,13 @@ class Updater extends ChangeNotifier {
           // Never write more than the signed manifest says the file has.
           if (got > expected) throw const VigilException('O ficheiro transferido é maior do que o anunciado.');
           sink.add(chunk);
-          progress = expected > 0 ? got / expected : null;
-          notifyListeners();
+          received = got;
+          final p = expected > 0 ? got / expected : null;
+          // Repaint at most every 0.5 % (a chunk is ~64 KB).
+          if (p == null || progress == null || p - progress! >= 0.005 || p >= 1) {
+            progress = p;
+            notifyListeners();
+          }
         }
       } finally {
         await sink.close();
@@ -179,6 +303,7 @@ class Updater extends ChangeNotifier {
       executable: target.executable,
       marker: marker,
       pid: pid,
+      version: version,
     );
     await Process.start(script.command, script.args, mode: ProcessStartMode.detached);
     exit(0);

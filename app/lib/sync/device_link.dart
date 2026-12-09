@@ -3,7 +3,7 @@
 // X Delta Core server (there is no account and no relay).
 //
 // 1. The computer shows a QR code once: `vigil://delegate?v=1&k=<its key>&n&p&h=<addresses>&s=<secret>`
-//    (core/src/handoff.rs). `h` lists its Tailscale and LAN addresses on a fixed port; it listens there
+//    (core/src/handoff.rs). `h` lists its Tailscale addresses on a fixed port; it listens there
 //    permanently while Vigil runs (the notch app always runs).
 // 2. The phone keeps that code (in the system keystore). Whenever it holds an Administrator pairing the computer
 //    does not have yet, and the computer is reachable, it asks that server's Keel to register the computer's
@@ -65,9 +65,17 @@ class LinkReceiver extends ChangeNotifier {
   static const _portKey = 'xdc.vigil.link.port.v1';
   static const _logKey = 'xdc.vigil.link.log.v1';
   static const _receivedKey = 'xdc.vigil.link.received.v1';
+  static const _usedKey = 'xdc.vigil.link.used.v1';
 
-  /// Servers (id|url) that arrived from a phone: the only ones a phone may remove.
-  final Set<String> _received = {};
+  /// Most codes kept that a phone has used (one per linked phone); unused codes beyond [maxCodes] are dropped first.
+  static const maxUsedCodes = 32;
+
+  /// Per code: the servers (id|url) that arrived with it. A phone may only remove what it delivered itself.
+  /// Key `*`: servers received before origins were recorded (any linked phone may remove those).
+  final Map<String, Set<String>> _received = {};
+
+  /// Codes a phone has used (delivered or synced with): never dropped to make room for a new code.
+  final Set<String> _used = {};
 
   HttpServer? _server;
   List<String> _codes = [];
@@ -78,7 +86,24 @@ class LinkReceiver extends ChangeNotifier {
   String? error;
   int get port => _server?.port ?? 0;
   bool get listening => _server != null;
-  int get linkedCodes => _codes.length;
+
+  /// Phones linked to this computer (codes that a phone has used).
+  int get linkedPhones => _codes.where(_used.contains).length;
+
+  Future<void> _saveCodes() async {
+    await store.writeText(_codesKey, jsonEncode(_codes));
+    await store.writeText(_usedKey, jsonEncode(_used.where(_codes.contains).toList()));
+  }
+
+  Future<void> _saveReceived() =>
+      store.writeText(_receivedKey, jsonEncode({for (final e in _received.entries) e.key: e.value.toList()}));
+
+  Future<void> _markUsed(String code) async {
+    if (_used.add(code)) {
+      await _saveCodes();
+      notifyListeners();
+    }
+  }
 
   /// Last deliveries, newest first: (when, how many servers).
   List<({DateTime at, int count})> log = [];
@@ -87,8 +112,18 @@ class LinkReceiver extends ChangeNotifier {
     try {
       final raw = await store.readText(_codesKey);
       _codes = raw == null ? [] : [for (final c in jsonDecode(raw) as List<dynamic>) c as String];
+      final used = await store.readText(_usedKey);
+      if (used != null) _used.addAll([for (final c in jsonDecode(used) as List<dynamic>) c as String]);
       final got = await store.readText(_receivedKey);
-      if (got != null) _received.addAll([for (final k in jsonDecode(got) as List<dynamic>) k as String]);
+      if (got != null) {
+        final v = jsonDecode(got);
+        if (v is List) {
+          // Before origins were recorded.
+          _received['*'] = {for (final k in v) k as String};
+        } else if (v is Map<String, dynamic>) {
+          v.forEach((code, keys) => _received[code] = {for (final k in keys as List<dynamic>) k as String});
+        }
+      }
       final logRaw = await store.readText(_logKey);
       if (logRaw != null) {
         log = [
@@ -125,19 +160,36 @@ class LinkReceiver extends ChangeNotifier {
     _server = null;
   }
 
-  /// A new code to show as a QR (fresh secret). It stays valid until [forgetAll].
+  /// The code to show as a QR. The last one is shown again while no phone has used it and the addresses are the
+  /// same (opening the page many times creates nothing); otherwise a fresh one (new secret). Codes a phone has
+  /// used are kept until [forgetAll]; when room is needed, unused codes go first.
   Future<String> newCode() async {
     if (_server == null) throw VigilException(error ?? 'O Vigil não está a escutar o telemóvel.');
     final addresses = await _addresses();
     if (addresses.isEmpty) {
-      throw const VigilException('Este computador não está em nenhuma rede privada (Tailscale ou rede local). '
-          'Ligue o Tailscale, ou ligue-o à mesma rede do telemóvel.');
+      throw const VigilException('Ligue o Tailscale no computador e no telemóvel, na mesma tailnet, para criar a ligação.');
     }
     final hosts = addresses.map((a) => '${a.address}:${_server!.port}').join(',');
+    final last = _codes.isEmpty ? null : _codes.last;
+    if (last != null && !_used.contains(last)) {
+      try {
+        if ((await core.inspectDelegateUri(last)).host == hosts) return last;
+      } catch (_) {
+        // Not readable any more: make a new one.
+      }
+    }
     final code = await core.delegateOfferUri(name: computerName, platform: platform, host: hosts);
-    _codes = [..._codes, code];
-    if (_codes.length > maxCodes) _codes = _codes.sublist(_codes.length - maxCodes);
-    await store.writeText(_codesKey, jsonEncode(_codes));
+    final codes = [..._codes, code];
+    // Drop unused codes first (oldest first), never the one just made; then, past the hard limit, the oldest.
+    while (codes.where((c) => !_used.contains(c)).length > maxCodes) {
+      codes.remove(codes.firstWhere((c) => !_used.contains(c)));
+    }
+    while (codes.length > maxCodes + maxUsedCodes) {
+      codes.removeAt(0);
+    }
+    _codes = codes;
+    _used.retainAll(_codes);
+    await _saveCodes();
     notifyListeners();
     return code;
   }
@@ -158,20 +210,22 @@ class LinkReceiver extends ChangeNotifier {
       final age = t is int ? DateTime.now().millisecondsSinceEpoch ~/ 1000 - t : null;
       // Old requests are not replayed (removals are idempotent anyway, but a stale list is not trusted).
       if (request['v'] != 1 || age == null || age.abs() > 600) return null;
-      var removed = 0;
+      await _markUsed(code);
+      var changed = false;
       for (final r in (request['remove'] as List<dynamic>? ?? const []).take(64)) {
         final m = r as Map<String, dynamic>;
         final key = '${m['id']}|${m['url']}';
-        if (!_received.contains(key)) continue;
+        // Only what this phone delivered (or what arrived before origins were recorded).
+        if (!(_received[code]?.contains(key) ?? false) && !(_received['*']?.contains(key) ?? false)) continue;
         final target = servers().where((s) => _serverKey(s) == key).firstOrNull;
-        if (target != null) {
-          await removeServer(target);
-          removed++;
+        if (target != null) await removeServer(target);
+        for (final set in _received.values) {
+          set.remove(key);
         }
-        _received.remove(key);
+        changed = true;
       }
-      if (removed > 0) {
-        await store.writeText(_receivedKey, jsonEncode(_received.toList()));
+      if (changed) {
+        await _saveReceived();
         notifyListeners();
       }
       final reply = jsonEncode({
@@ -186,7 +240,12 @@ class LinkReceiver extends ChangeNotifier {
   /// Stops accepting deliveries from every phone linked so far (servers already received stay).
   Future<void> forgetAll() async {
     _codes = [];
+    _used.clear();
     await store.deleteText(_codesKey);
+    await store.deleteText(_usedKey);
+    // What phones delivered stays here, but no phone can remove it any more.
+    _received.clear();
+    await store.deleteText(_receivedKey);
     notifyListeners();
   }
 
@@ -233,8 +292,9 @@ class LinkReceiver extends ChangeNotifier {
         try {
           final servers = await core.openHandoff(code, data);
           await addServers(servers);
-          _received.addAll(servers.map(_serverKey));
-          await store.writeText(_receivedKey, jsonEncode(_received.toList()));
+          _received.putIfAbsent(code, () => {}).addAll(servers.map(_serverKey));
+          await _saveReceived();
+          await _markUsed(code);
           log = [(at: DateTime.now(), count: servers.length), ...log.take(19)];
           await store.writeText(_logKey, jsonEncode([for (final e in log) {'at': e.at.millisecondsSinceEpoch, 'count': e.count}]));
           notifyListeners();

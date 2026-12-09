@@ -276,19 +276,22 @@ class _SquareButton extends StatelessWidget {
 }
 
 /// Fleet tab: greeting, "Frota", the sentence, the rings, then servers known from other devices.
-class _FleetTab extends StatelessWidget {
+class _FleetTab extends StatefulWidget {
   const _FleetTab();
 
-  static String _greeting() {
-    final h = DateTime.now().hour;
-    return h < 6 ? 'Boa noite' : (h < 13 ? 'Bom dia' : (h < 20 ? 'Boa tarde' : 'Boa noite'));
-  }
+  @override
+  State<_FleetTab> createState() => _FleetTabState();
+}
 
+class _FleetTabState extends State<_FleetTab> {
+  String _query = '';
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final rank = {Health.critical: 3, Health.warn: 2, Health.unknown: 1, Health.ok: 0};
     final sorted = [...state.servers]..sort((a, b) => rank[state.healthOf(b)]!.compareTo(rank[state.healthOf(a)]!));
+    final matches = sorted.where((s) =>
+        s.name.toLowerCase().contains(_query) || (Uri.tryParse(s.url)?.host.toLowerCase().contains(_query) ?? false));
     final waiting = state.servers.isNotEmpty && state.summaries.isEmpty && state.errors.isEmpty;
     final allDown = state.servers.isNotEmpty && state.servers.every((s) => state.errors.containsKey(s.id));
     final anyOffNetwork = state.servers.any(state.offPrivateNetwork);
@@ -302,11 +305,13 @@ class _FleetTab extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
           children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Row(children: [
+              const VigilMark(size: 41),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_greeting(), style: const TextStyle(fontSize: 13, color: VigilColors.muted)),
                   const Text('Frota', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1, height: 1.1)),
+                  Muted('${sorted.length} ${sorted.length == 1 ? 'servidor' : 'servidores'}', size: 12),
                 ]),
               ),
               _SquareButton(icon: Icons.qr_code_scanner_rounded, tooltip: 'Adicionar servidor', onTap: () => startAddServer(context)),
@@ -337,7 +342,41 @@ class _FleetTab extends StatelessWidget {
                 ),
               const SizedBox(height: 18),
             ],
-            _FleetRings(sorted: sorted),
+            if (sorted.length > 1 || _query.isNotEmpty) ...[
+              TextField(
+                onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  labelText: 'Procurar servidores',
+                  prefixIcon: Icon(Icons.search_rounded, size: 20),
+                  filled: true,
+                  fillColor: VigilColors.surface,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(15)),
+                    borderSide: BorderSide(color: VigilColors.line2),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(15)),
+                    borderSide: BorderSide(color: VigilColors.gold),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (_query.isEmpty)
+              _FleetRings(sorted: sorted)
+            else if (matches.isEmpty)
+              const Muted('Nenhum servidor corresponde à pesquisa.')
+            else
+              for (final s in matches)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: StatusDot(state.healthOf(s), size: 9),
+                  title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(Uri.tryParse(s.url)?.host ?? ''),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ServerScreen(server: s))),
+                ),
             const SizedBox(height: 14),
             _AddTile(onTap: () => startAddServer(context)),
             if (isPhone) ...[

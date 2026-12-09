@@ -17,7 +17,9 @@ import 'package:vigil/core/demo_core.dart';
 import 'package:vigil/core/models.dart';
 import 'package:vigil/main.dart';
 import 'package:vigil/screens/pair_screen.dart';
+import 'package:vigil/core/vigil_core.dart';
 import 'package:vigil/theme.dart';
+import 'package:vigil/update/updater.dart';
 
 final _out = Platform.environment['VIGIL_SCREENSHOTS'];
 
@@ -94,7 +96,10 @@ Future<void> _settleImages(WidgetTester tester) async {
 void main() {
   final skip = _out == null;
   setUpAll(() async {
-    if (!skip) await _loadFonts();
+    if (!skip) {
+      await Directory(_out!).create(recursive: true);
+      await _loadFonts();
+    }
   });
 
   testWidgets('welcome (first run)', (tester) async {
@@ -119,11 +124,69 @@ void main() {
     await tester.pumpAndSettle();
     await _settleImages(tester);
     await _shot(tester, key, '06-server');
+    await tester.ensureVisible(find.text('Desempenho'));
+    await tester.pumpAndSettle();
+    await _shot(tester, key, '14-server-diagnostics');
   }, skip: skip);
 
   testWidgets('fleet on a small phone (360 x 740)', (tester) async {
     final key = await _app(tester, _Fleet(), size: const Size(360, 740));
     await _shot(tester, key, '03-fleet-360');
+  }, skip: skip);
+
+  testWidgets('updates: available, downloading, just updated', (tester) async {
+    final core = _Fleet();
+    final state = AppState(core);
+    tester.view.physicalSize = const Size(390, 844) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: VigilApp(state: state)));
+    await tester.pump(const Duration(seconds: 2));
+    await settle();
+    await tester.tap(find.text('Definições'));
+    await settle();
+    final u = state.updater
+      ..offer = UpdateInfo(
+        version: '0.1.57',
+        assetName: 'vigil-android.apk',
+        assetSize: 41200000,
+        downloadUrl: '${releaseDownloadPrefix}v0.1.57-proto.57/vigil-android.apk',
+        storeUrl: null,
+        manifest: Uint8List(0),
+        signature: '',
+      )
+      ..phase = UpdatePhase.available
+      ..lastChecked = DateTime(2026, 12, 9, 11, 30);
+    u.notifyListeners();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -420));
+    await settle();
+    await _shot(tester, key, '10-update-available');
+    u
+      ..phase = UpdatePhase.downloading
+      ..progress = 0.42
+      ..received = 17300000;
+    u.notifyListeners();
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, key, '11-update-downloading');
+    u
+      ..offer = null
+      ..phase = UpdatePhase.upToDate
+      ..updatedFrom = '0.1.56';
+    u.notifyListeners();
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, key, '12-update-done');
+    await tester.tap(find.text('Frota').last);
+    await settle();
+    await _shot(tester, key, '13-fleet-updated-banner');
   }, skip: skip);
 
   testWidgets('pairing: server found, 6-digit code, done', (tester) async {

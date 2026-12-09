@@ -170,6 +170,53 @@ void main() {
     expect(pc.ids, ['own-01', 'api-01']);
   });
 
+  test('opening the link page again shows the same code; linked phones are never dropped', () async {
+    final core = _FakeCore();
+    final pc = _Computer(core);
+    final first = await pc.start();
+    expect(await pc.receiver.newCode(), first);
+    expect(await pc.receiver.newCode(), first);
+    // Ten phones, each linking with the code shown at the time: all ten stay linked (more than maxCodes).
+    final phones = <PhoneLink>[];
+    for (var i = 0; i < 10; i++) {
+      final servers = [_server('srv-$i')];
+      final phone = PhoneLink(core: core, store: _MemoryStore(), servers: () => servers);
+      await phone.link(await pc.receiver.newCode());
+      phones.add(phone);
+    }
+    expect(pc.receiver.linkedPhones, 10);
+    // Many more openings of the page never push a linked phone out.
+    for (var i = 0; i < 20; i++) {
+      await pc.receiver.newCode();
+    }
+    expect(pc.receiver.linkedPhones, 10);
+    await phones.first.sync();
+    expect(phones.first.computers.single.lastError, isNull);
+    expect(phones.first.computers.single.has, contains('srv-0|https://srv-0.example.test'));
+  });
+
+  test('a phone cannot remove servers another phone delivered', () async {
+    final core = _FakeCore();
+    final pc = _Computer(core);
+    final aServers = [_server('web-01')];
+    final a = PhoneLink(core: core, store: _MemoryStore(), servers: () => aServers);
+    await a.link(await pc.start());
+    final bServers = [_server('api-01')];
+    final b = PhoneLink(core: core, store: _MemoryStore(), servers: () => bServers);
+    await b.link(await pc.receiver.newCode());
+    expect(pc.ids, ['web-01', 'api-01']);
+
+    // Phone B asks to remove web-01, which phone A delivered: ignored.
+    b.computers.single.toRemove.add('web-01|https://web-01.example.test');
+    await b.sync();
+    expect(pc.ids, ['web-01', 'api-01']);
+
+    // Phone A removes it: done.
+    await a.serverRemoved(aServers.removeAt(0));
+    await a.sync();
+    expect(pc.ids, ['api-01']);
+  });
+
   test('a server removed on the computer is shown as such and not delivered again', () async {
     final core = _FakeCore();
     final pc = _Computer(core);

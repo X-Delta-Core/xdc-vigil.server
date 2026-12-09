@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../core/models.dart';
 import '../theme.dart';
+import '../update/update_banner.dart';
 import '../update/updater.dart';
 import '../version.dart';
 import '../widgets/device_image.dart';
@@ -81,8 +82,12 @@ class _FleetDrawerState extends State<FleetDrawer> {
           ),
           const SizedBox(height: 14),
         ],
+        // A new version (or one just installed): one click updates.
+        UpdateBanner(updater: state.updater),
         // Header
         Row(children: [
+          const VigilMark(size: 35),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Frota', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
@@ -156,7 +161,7 @@ class _StatusLine extends StatelessWidget {
     final phone = switch (r) {
       null => 'Telemóvel: indisponível',
       final r when !r.listening => 'Telemóvel: ligação parada',
-      final r when r.linkedCodes == 0 => 'Ligar telemóvel',
+      final r when r.linkedPhones == 0 => 'Ligar telemóvel',
       final r when r.log.isNotEmpty => 'Telemóvel ligado · última entrega ${r.log.first.at.hour.toString().padLeft(2, '0')}:${r.log.first.at.minute.toString().padLeft(2, '0')}',
       _ => 'Telemóvel ligado',
     };
@@ -180,7 +185,7 @@ class _StatusLine extends StatelessWidget {
         onTap: state.refreshing ? null : state.refresh,
       ),
       const SizedBox(width: 6),
-      part(Icons.phone_iphone_rounded, phone, colour: r != null && r.linkedCodes > 0 ? VigilColors.ok : NotchColors.soft, onTap: onPhone),
+      part(Icons.phone_iphone_rounded, phone, colour: r != null && r.linkedPhones > 0 ? VigilColors.ok : NotchColors.soft, onTap: onPhone),
       const Spacer(),
       ListenableBuilder(
         listenable: u,

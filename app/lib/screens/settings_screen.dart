@@ -8,8 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../update/update_banner.dart';
-import '../update/updater.dart';
-import '../version.dart';
 import '../widgets/private_network.dart';
 import 'computers_screen.dart';
 
@@ -87,28 +85,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             _Row(icon: Icons.vpn_lock_outlined, title: 'Abrir ou instalar o Tailscale', onTap: openTailscale),
           ]),
-          _Section('Atualizações', [
-            ListenableBuilder(
-              listenable: u,
-              builder: (context, _) => _Row(
-                icon: Icons.system_update_alt_rounded,
-                title: 'XDC Vigil $appVersion',
-                subtitle: switch (u.phase) {
-                  UpdatePhase.checking => 'A procurar…',
-                  UpdatePhase.upToDate => 'Tem a versão mais recente.',
-                  UpdatePhase.available => 'Nova versão ${u.offer?.version} disponível.',
-                  UpdatePhase.failed => u.message ?? 'Não foi possível verificar.',
-                  _ => Platform.isIOS ? 'Atualizações pela App Store ou TestFlight.' : 'Atualizações assinadas pela X Delta Core.',
-                },
-                trailing: TextButton(
-                  onPressed: u.phase == UpdatePhase.checking ? null : () => u.check(quiet: false),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('Verificar'),
-                ),
-              ),
-            ),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: UpdateBanner(updater: u)),
-          ]),
+          const Padding(
+            padding: EdgeInsets.only(left: 4, bottom: 8),
+            child: Text('ATUALIZAÇÕES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
+          ),
+          UpdatePanel(updater: u),
+          const SizedBox(height: 18),
           _Section('Sobre', [
             _Row(
               icon: Icons.description_outlined,
@@ -185,12 +167,11 @@ class _Section extends StatelessWidget {
 
 /// A settings row: at least 56 dp tall, the whole row tappable when it does something.
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.title, this.subtitle, this.onTap, this.trailing, this.mono = false});
+  const _Row({required this.icon, required this.title, this.subtitle, this.onTap, this.mono = false});
   final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
-  final Widget? trailing;
   final bool mono;
 
   @override
@@ -214,7 +195,7 @@ class _Row extends StatelessWidget {
                   ],
                 ]),
               ),
-              if (trailing != null) trailing! else if (onTap != null) const Icon(Icons.chevron_right_rounded, color: VigilColors.muted),
+              if (onTap != null) const Icon(Icons.chevron_right_rounded, color: VigilColors.muted),
             ]),
           ),
         ),

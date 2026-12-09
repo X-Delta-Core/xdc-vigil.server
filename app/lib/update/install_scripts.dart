@@ -40,9 +40,23 @@ Future<InstallScript> writeInstallScript({
   required String executable,
   required String marker,
   required int pid,
+  String? version,
 }) async {
   final log = '${dir.path}${Platform.pathSeparator}update.log';
   if (Platform.isWindows) {
+    // Both Windows installers use the same per-user entry in Settings › Apps.
+    // Only digits and dots from the version ever reach the script.
+    final safeVersion = version != null && RegExp(r'^[0-9]+(\.[0-9]+){1,3}$').hasMatch(version) ? version : null;
+    final registry = safeVersion == null
+        ? ''
+        : '''
+      try {
+        \$key = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{1BEE10F7-C397-43C8-AD7F-888F2AD9D4A2}_is1'
+        if (Test-Path -LiteralPath \$key) {
+          Set-ItemProperty -LiteralPath \$key -Name DisplayVersion -Value '$safeVersion'
+          Set-ItemProperty -LiteralPath \$key -Name DisplayName -Value 'XDC Vigil'
+        }
+      } catch { Log ('uninstall entry not updated: ' + \$_.Exception.Message) }''';
     final exeName = executable.split(r'\').last;
     final f = File('${dir.path}\\install.ps1');
     await f.writeAsString('''
@@ -55,6 +69,7 @@ Future<InstallScript> writeInstallScript({
 \$exe = ${_ps(executable)}
 \$marker = ${_ps(marker)}
 \$log = ${_ps(log)}
+\$movedCurrent = \$false
 function Log(\$m) { Add-Content -LiteralPath \$log -Value ("{0} {1}" -f (Get-Date -Format o), \$m) }
 # Antivirus scanners and the search indexer briefly lock freshly unpacked files: file operations are retried
 # for up to 10 s before they count as failures.
@@ -82,18 +97,22 @@ function Restore {
 try {
   Log 'install: waiting for Vigil to exit'
   Wait-Process -Id $pid -Timeout 60 -ErrorAction SilentlyContinue
-  Remove-Tree \$staging
-  Retry { Expand-Archive -LiteralPath \$archive -DestinationPath \$staging -Force } 'unpack'
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  Retry {
+    Remove-Tree \$staging
+    [System.IO.Compression.ZipFile]::ExtractToDirectory(\$archive, \$staging)
+  } 'unpack'
   if (-not (Test-Path -LiteralPath (Join-Path \$staging ${_ps(exeName)}))) { throw 'archive does not contain ${exeName.replaceAll("'", '')}' }
   Remove-Tree \$previous
   Retry { Move-Item -LiteralPath \$target -Destination \$previous } 'move current version aside'
+  \$movedCurrent = \$true
   Retry { Move-Item -LiteralPath \$staging -Destination \$target } 'move new version in place'
   if (Test-Path -LiteralPath \$marker) { Remove-Item -LiteralPath \$marker -Force }
   Log 'install: new version in place, starting it'
   Start-Process -FilePath \$exe
   for (\$i = 0; \$i -lt 60; \$i++) {
     if (Test-Path -LiteralPath \$marker) {
-      Log 'install: new version started'
+      Log 'install: new version started'$registry
       # Cleanup only: a locked archive is left for the next update to overwrite.
       try { Retry { Remove-Item -LiteralPath \$archive -Force } 'remove archive' } catch { Log ('archive kept: ' + \$_.Exception.Message) }
       exit 0
@@ -106,7 +125,7 @@ try {
   Restore
 } catch {
   Log ("install failed: " + \$_.Exception.Message)
-  if (-not (Test-Path -LiteralPath (Join-Path \$target ${_ps(exeName)}))) { Restore } else { Start-Process -FilePath \$exe }
+  if (\$movedCurrent) { Restore } else { Start-Process -FilePath \$exe }
   exit 1
 }
 ''');

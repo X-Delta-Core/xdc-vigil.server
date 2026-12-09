@@ -45,7 +45,7 @@ void _startBackground(AppState state) {
   state.load();
   if (!state.core.isDemo) {
     unawaited(Updater.markStarted());
-    unawaited(state.updater.check());
+    unawaited(state.updater.start());
   }
   // Keep the strip current: Keel is asked again every 60 s.
   Timer.periodic(const Duration(seconds: 60), (_) => state.refresh());
@@ -61,6 +61,8 @@ class VigilApp extends StatefulWidget {
 }
 
 class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
+  Timer? _refreshTimer;
+
   @override
   void initState() {
     super.initState();
@@ -69,13 +71,20 @@ class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
     if (!widget.state.core.isDemo) {
       // Tells a pending install script that this version started; then a quiet check for a newer release.
       unawaited(Updater.markStarted());
-      unawaited(widget.state.updater.check());
+      unawaited(widget.state.updater.start());
+      _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+          unawaited(widget.state.refresh());
+        }
+      });
     }
   }
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    widget.state.updater.stop();
     super.dispose();
   }
 
@@ -99,9 +108,29 @@ class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
             if (widget.state.core.isDemo) _DemoBanner(error: widget.startupError),
             Expanded(child: child ?? const SizedBox()),
           ]),
-          home: const HomeScreen(),
+          home: const _PhoneEntrance(child: HomeScreen()),
         ),
       );
+}
+
+class _PhoneEntrance extends StatelessWidget {
+  const _PhoneEntrance({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, progress, content) => Opacity(
+        opacity: progress,
+        child: Transform.translate(offset: Offset(0, 10 * (1 - progress)), child: content),
+      ),
+    );
+  }
 }
 
 /// The security core (Rust) did not load: nothing can be paired or trusted, so say it plainly.

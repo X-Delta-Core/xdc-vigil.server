@@ -388,6 +388,7 @@ class _NotchShellState extends State<NotchShell> {
       );
 
   Widget _panel(AppState state) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final radius = _hasNotch ? const BorderRadius.vertical(bottom: Radius.circular(36)) : BorderRadius.circular(24);
     final content = switch (_view) {
       NotchView.server when _selected != null => NotchServerPage(
@@ -408,11 +409,7 @@ class _NotchShellState extends State<NotchShell> {
           onSheet: _openSheet,
         ),
     };
-    return AnimatedSize(
-      duration: notchAnimation,
-      curve: notchCurve,
-      alignment: Alignment.topCenter,
-      child: Container(
+    final panel = Container(
         key: _panelKey,
         width: NotchSizes.drawerWidth,
         decoration: BoxDecoration(
@@ -442,11 +439,17 @@ class _NotchShellState extends State<NotchShell> {
                   ),
           ),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
+            duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
             child: KeyedSubtree(key: ValueKey(_view), child: content),
           ),
         ]),
-      ),
+    );
+    if (reduceMotion) return panel;
+    return AnimatedSize(
+      duration: notchAnimation,
+      curve: notchCurve,
+      alignment: Alignment.topCenter,
+      child: panel,
     );
   }
 }

@@ -107,6 +107,9 @@ class Usage {
   }
 }
 
+typedef MetricPoint = ({DateTime at, double cpu, double memory, double disk});
+typedef SiteSummary = ({String name, bool published});
+
 /// `GET /api/vigil/v1/summary` (Keel shape: server, metrics, sites, alerts).
 class Summary {
   const Summary({
@@ -125,6 +128,8 @@ class Summary {
     required this.alertsDanger,
     required this.alertsWarning,
     this.hardware = Hardware.unknown,
+    this.history = const [],
+    this.sites = const [],
   });
 
   final Hardware hardware;
@@ -142,6 +147,8 @@ class Summary {
   final int sitesPublished;
   final int alertsDanger;
   final int alertsWarning;
+  final List<MetricPoint> history;
+  final List<SiteSummary> sites;
 
   int get alerts => alertsDanger + alertsWarning;
   double get diskPercent => disk.percent;
@@ -159,6 +166,8 @@ class Summary {
     final network = _map(metrics['network']);
     final sites = _map(m['sites']);
     final alerts = _map(m['alerts']);
+    final points = m['history'];
+    final items = sites['items'];
     return Summary(
       name: _str(server['name']),
       version: _str(server['keel']),
@@ -174,6 +183,20 @@ class Summary {
       sitesPublished: _num(sites['published']).toInt(),
       alertsDanger: _num(alerts['danger']).toInt(),
       alertsWarning: _num(alerts['warning']).toInt(),
+      history: [
+        if (points is List)
+          for (final p in points)
+            if (p is List && p.length == 4 && p.every((value) => value is num && value.isFinite) &&
+                _num(p[0]) > 0 && _num(p[0]) < 4102444800)
+              (at: DateTime.fromMillisecondsSinceEpoch((_num(p[0]) * 1000).round()),
+               cpu: _num(p[1]), memory: _num(p[2]), disk: _num(p[3])),
+      ],
+      sites: [
+        if (items is List)
+          for (final item in items)
+            if (item is Map && item['name'] is String)
+              (name: item['name'] as String, published: item['published'] == true),
+      ],
       hardware: Hardware.parse(server['hardware']),
     );
   }

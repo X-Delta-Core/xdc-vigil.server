@@ -7,8 +7,6 @@ import '../app_state.dart';
 import '../screens/desktop_code_screen.dart';
 import '../theme.dart';
 import '../update/update_banner.dart';
-import '../update/updater.dart';
-import '../version.dart';
 import '../widgets/private_network.dart';
 import 'desktop_window.dart';
 import 'notch_shell.dart' show reasonFor;
@@ -187,7 +185,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           subtitle: Text(
             switch (state.linkReceiver) {
               null => 'Indisponível neste modo',
-              final r when r.linkedCodes > 0 => 'Ligado · os servidores do telemóvel chegam aqui sozinhos',
+              final r when r.linkedPhones > 0 => 'Ligado · os servidores do telemóvel chegam aqui sozinhos',
               _ => 'Ligação direta, sem conta: os servidores do telemóvel chegam aqui sozinhos',
             },
             style: const TextStyle(color: VigilColors.muted),
@@ -196,33 +194,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PhoneLinkPage())),
         ),
       ]),
-      _Section('Versão', [
-        ListenableBuilder(
-          listenable: u,
-          builder: (context, _) => ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const VigilMark(size: 28),
-            title: const Text('XDC Vigil $appVersion'),
-            subtitle: Text(
-              switch (u.phase) {
-                UpdatePhase.checking => 'A procurar atualizações…',
-                UpdatePhase.upToDate => 'Tem a versão mais recente.',
-                UpdatePhase.available => 'Nova versão ${u.offer?.version} disponível.',
-                UpdatePhase.failed => u.message ?? 'Não foi possível verificar.',
-                _ => 'Atualizações assinadas pela X Delta Core.',
-              },
-              style: const TextStyle(color: VigilColors.muted),
-            ),
-            // The app theme makes outlined buttons full width; a trailing button needs its own size.
-            trailing: OutlinedButton(
-              onPressed: () => showAboutUpdates(context, u),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 16)),
-              child: const Text('Atualizações'),
-            ),
-          ),
-        ),
-        UpdateBanner(updater: u),
-      ]),
+      _Section('Atualizações', [UpdatePanel(updater: u, background: NotchColors.card)]),
       const SizedBox(height: 6),
       Align(
         alignment: Alignment.centerLeft,

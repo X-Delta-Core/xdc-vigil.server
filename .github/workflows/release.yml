@@ -145,22 +145,29 @@ jobs:
       - name: Update archive
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../vigil-windows-x64.zip
-      - name: Installer (Inno Setup, per user)
+      - name: Installer (Vigil's own, per user)
         shell: pwsh
         env:
           PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
-          $isccArgs = @("/DAppVersion=${{ needs.preflight.outputs.version }}", '/DOutputDir=..\..\..', 'windows\installer\vigil.iss')
-          if ('${{ steps.cert.outputs.sign }}' -eq 'true') {
-            # $q and $f are Inno Setup placeholders (quote, file to sign).
-            $cmd = '$q' + '${{ steps.cert.outputs.signtool }}' + '$q sign /f $q' + "$env:RUNNER_TEMP\vigil-sign.pfx" + '$q /p ' + $env:PASSWORD + ' /fd sha256 /tr http://timestamp.digicert.com /td sha256 $f'
-            $isccArgs = @('/DUseSign', "/Svigilsign=$cmd") + $isccArgs
-          }
-          & $iscc @isccArgs
+          # windows/setup: a small Direct2D program in Vigil's look. Built here, then it packs the Release folder
+          # into a copy of itself (LZMS, as a resource) and that copy is Vigil-Setup-x64.exe.
+          cmake -S windows/setup -B build/setup -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/setup --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $p = Start-Process -FilePath build/setup/Release/vigil_setup.exe -ArgumentList @('--pack', 'build/windows/x64/runner/Release', '${{ needs.preflight.outputs.version }}', '..\Vigil-Setup-x64.exe') -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode) { throw "vigil_setup --pack failed ($($p.ExitCode))" }
           if (-not (Test-Path ../Vigil-Setup-x64.exe)) { throw 'Vigil-Setup-x64.exe was not produced' }
+          if ('${{ steps.cert.outputs.sign }}' -eq 'true') {
+            & "${{ steps.cert.outputs.signtool }}" sign /f "$env:RUNNER_TEMP\vigil-sign.pfx" /p $env:PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 ../Vigil-Setup-x64.exe
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          # Smoke test: a silent install and uninstall on the runner.
+          $i = Start-Process -FilePath ../Vigil-Setup-x64.exe -ArgumentList '--silent' -Wait -PassThru
+          if ($i.ExitCode -or -not (Test-Path "$env:LOCALAPPDATA\Programs\Vigil\vigil.exe")) { Get-Content "$env:TEMP\vigil-setup.log" -ErrorAction SilentlyContinue; throw 'silent install failed' }
+          $u = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Vigil Uninstall\Uninstall Vigil.exe" -ArgumentList '--silent' -Wait -PassThru
+          if ($u.ExitCode -or (Test-Path "$env:LOCALAPPDATA\Programs\Vigil")) { Get-Content "$env:TEMP\vigil-setup.log" -ErrorAction SilentlyContinue; throw 'silent uninstall failed' }
       - name: Remove certificate
         if: always()
         shell: pwsh
@@ -278,6 +285,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - run: sdkmanager 'platforms;android-36'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

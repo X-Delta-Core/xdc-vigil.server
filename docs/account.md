@@ -9,7 +9,10 @@
 
 <img src="assets/v1/page-account-en.svg" width="100%" alt="XDC Vigil · Account — every device, one list. Optional account: encrypted server list, device approval, hand-off to the computer."/>
 
-# Vigil account (v1)
+# Vigil account (historical specification)
+
+The current app pairs phones and computers directly by QR code and has no Vigil account.
+See the [current device-link flow](../app/README.md#flows). The account design below is retained for reference.
 
 <img src="assets/v1/flow-account-en.svg" width="100%" alt="Vigil account: sign in with Google or the X Delta Core account, the new device waits, both screens show the same 6 digits and a trusted device approves it, the server list stays encrypted, and the phone hands servers to the computer through the account mailbox."/>
 

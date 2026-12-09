@@ -20,8 +20,6 @@ net = ["dep:reqwest"]
 [dependencies]
 base64 = "0.22"
 chacha20poly1305 = "0.10"
-# X25519 for the account vault (MontgomeryPoint); already in the tree through ed25519-dalek.
-curve25519-dalek = { version = "4.1", features = ["zeroize"] }
 ed25519-dalek = { version = "2.1", features = ["rand_core", "zeroize"] }
 hex = "0.4"
 hkdf = "0.12"

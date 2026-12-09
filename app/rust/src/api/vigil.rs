@@ -212,42 +212,6 @@ pub fn delegate_to_desktop(binding_json: String, seed: Vec<u8>, delegate_uri: St
     Ok(serde_json::to_string(&entry)?)
 }
 
-/// Phone: registers a computer of the same Vigil account on one server (admin binding), by the computer's
-/// Keel device key from the account vault, with no QR code. Same checks as `delegate_to_desktop`.
-pub fn delegate_to_key(binding_json: String, seed: Vec<u8>, desktop_key: String, name: String, platform: String) -> Result<String> {
-    let c = core()?;
-    let b = binding(&binding_json)?;
-    let desk = KeelKey::from_b64(&desktop_key)?;
-    vigil_core::pairing::check_desktop_platform(&platform)?;
-    let out = c.client.delegate(&b, &key(seed)?, &desk.to_b64(), &name, &platform)?;
-    let mut server = b.server.clone();
-    if let Some(s) = out.server.filter(|s| s.id == b.server.id) {
-        server.name = s.name;
-    }
-    let desk_binding = ServerBinding { url: b.url.clone(), keel_key: b.keel_key.clone(), server, device_id: out.device, role: Role::parse(&out.role)? };
-    let entry = HandoffEntry { binding: desk_binding, keel_sig: out.keel_sig.unwrap_or_default() };
-    Ok(serde_json::to_string(&entry)?)
-}
-
-/// Phone: seals hand-off entries for a computer of the same account (docs/account.md section 8.2),
-/// to its box key from the account vault.
-pub fn handoff_seal_box(desktop_key: String, box_key: String, bindings_json: Vec<String>) -> Result<Vec<u8>> {
-    let desk = KeelKey::from_b64(&desktop_key)?;
-    let bx = vigil_core::vault::parse_box_key(&box_key)?;
-    let servers = bindings_json.iter().map(|j| serde_json::from_str(j)).collect::<std::result::Result<Vec<HandoffEntry>, _>>()?;
-    Ok(vigil_core::handoff::seal_for_box(&HandoffBundle { v: 1, servers }, &desk, &bx)?)
-}
-
-/// Computer: opens a hand-off sealed to its account box key. Returns the binding JSONs to store.
-pub fn handoff_open_box(seed: Vec<u8>, box_secret: Vec<u8>, data: Vec<u8>) -> Result<Vec<String>> {
-    let c = core()?;
-    let desk = KeelKey::from_bytes(&key(seed)?.public_bytes())?;
-    let box_secret = Zeroizing::new(box_secret);
-    let own = vigil_core::vault::BoxKey::from_secret(&box_secret)?;
-    let bundle = vigil_core::handoff::open_from_box(&data, &desk, &own, c.allow_loopback_http)?;
-    bundle.servers.iter().map(|e| Ok(serde_json::to_string(&e.binding)?)).collect()
-}
-
 /// Linked phone and computer: seals a small JSON object with the code's secret (`reply` = computer to phone).
 pub fn link_message_seal(delegate_uri: String, json: String, reply: bool) -> Result<Vec<u8>> {
     Ok(DelegateOffer::parse(&delegate_uri)?.seal_message(json.as_bytes(), reply)?)

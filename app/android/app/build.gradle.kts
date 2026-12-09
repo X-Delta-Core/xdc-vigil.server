@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.xdeltacore.vigil"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     // vigil_bridge (Rust, built by Cargokit) asks for NDK 27; NDKs are backward compatible.
     ndkVersion = "27.0.12077973"
 

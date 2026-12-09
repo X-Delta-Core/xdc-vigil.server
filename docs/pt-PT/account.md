@@ -7,6 +7,8 @@
 <a href="../de/account.md"><img src="../assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
 </p>
 
+> Especificação histórica. A aplicação atual liga telemóveis e computadores diretamente por QR, sem conta Vigil. Consulta o [fluxo atual](../../app/README.md#flows).
+
 <img src="../assets/v1/page-account-pt.svg" width="100%" alt="XDC Vigil · Conta — todos os dispositivos, uma só lista. Conta opcional: lista de servidores cifrada, aprovação de dispositivos, entrega ao computador."/>
 
 # Conta Vigil (v1)
