@@ -35,6 +35,8 @@ PairedServer _server(String id, {bool admin = true}) => PairedServer(
 
 /// Seals as "code, newline, entries json" so the computer can only open what was sealed for one of its codes.
 class _FakeCore extends DemoCore {
+  // Match the real core's distinct hand-off secrets even when calls occur in one clock tick.
+  int _nextCode = 0;
   int delegations = 0;
   bool refuseNext409 = false;
 
@@ -43,7 +45,7 @@ class _FakeCore extends DemoCore {
 
   @override
   Future<String> delegateOfferUri({required String name, required String platform, required String host}) async =>
-      'vigil://delegate?v=1&n=$name&h=$host&s=${DateTime.now().microsecondsSinceEpoch}';
+      'vigil://delegate?v=1&n=$name&h=$host&s=${++_nextCode}';
 
   @override
   Future<DelegateTarget> inspectDelegateUri(String uri) async {

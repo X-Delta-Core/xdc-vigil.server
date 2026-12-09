@@ -65,6 +65,7 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       channel: ${{ steps.v.outputs.channel }}
       signed: ${{ steps.v.outputs.signed }}
+      build: ${{ steps.v.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -93,15 +94,22 @@ jobs:
             test "$signed" = true || { echo 'A tagged release needs VIGIL_RELEASE_KEY and a key in RELEASE_KEYS (core/src/update.rs).'; exit 1; }
             version="$pub"
           else
+            # A commit pushed with its stable tag is built only by the tag workflow.
+            stable_refs=$(git ls-remote --tags origin "refs/tags/v$pub" "refs/tags/v$pub^{}")
+            if cut -f1 <<< "$stable_refs" | grep -Fx "$GITHUB_SHA" >/dev/null; then
+              echo 'This commit already has its stable version tag.'
+              exit 0
+            fi
             # Every push to main is a newer version (MAJOR.MINOR.<run number>), so installed apps update to it.
             version="${pub%.*}.$GITHUB_RUN_NUMBER"
             tag="v$version-proto.$GITHUB_RUN_NUMBER"; channel=prototype
           fi
           echo "version=$version tag=$tag channel=$channel signed=$signed"
-          { echo "version=$version"; echo "tag=$tag"; echo "channel=$channel"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
+          { echo "build=true"; echo "version=$version"; echo "tag=$tag"; echo "channel=$channel"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
 
   windows:
     needs: preflight
+    if: needs.preflight.outputs.build == 'true'
     runs-on: windows-2022
     timeout-minutes: 60
     defaults:
@@ -119,7 +127,9 @@ jobs:
       - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
       - run: flutter pub get
       - run: flutter_rust_bridge_codegen generate
-      # Tests run in flutter.yml on the same push; the release only builds and packages.
+      # Tagged release runs must also pass the Windows tests before packaging.
+      - run: bash ../scripts/ci-annotate.sh 'flutter test' flutter test
+        shell: bash
       - run: bash ../scripts/ci-annotate.sh 'flutter build windows' flutter build windows --release --build-name=${{ needs.preflight.outputs.version }} --build-number=${{ github.run_number }} --dart-define=VIGIL_VERSION=${{ needs.preflight.outputs.version }}
         shell: bash
       - name: Authenticode certificate (optional)
@@ -181,6 +191,7 @@ jobs:
 
   macos:
     needs: preflight
+    if: needs.preflight.outputs.build == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
     defaults:
@@ -272,6 +283,7 @@ jobs:
 
   android:
     needs: preflight
+    if: needs.preflight.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
