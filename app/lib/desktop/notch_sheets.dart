@@ -249,7 +249,7 @@ class _AnalysisPage extends StatelessWidget {
         SizedBox(width: 70, child: Text('SITES', textAlign: TextAlign.right, style: head())),
       ]),
       const SizedBox(height: 6),
-      for (final s in state.servers)
+      for (final s in state.visibleServers)
         Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: NotchColors.rowLine))),
@@ -275,7 +275,7 @@ class _AnalysisPage extends StatelessWidget {
             ),
           ]),
         ),
-      if (state.servers.isEmpty) const Muted('Ainda sem servidores.'),
+      if (state.visibleServers.isEmpty) const Muted('Sem servidores com ligação privada confirmada.'),
       const SizedBox(height: 12),
       Text('${state.fleetSentence()}.', style: const TextStyle(fontSize: 13, color: NotchColors.soft)),
     ]);

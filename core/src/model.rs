@@ -233,6 +233,16 @@ pub struct Sites {
     pub total: u32,
     #[serde(deserialize_with = "lenient_u32")]
     pub published: u32,
+    pub items: Vec<SiteSummary>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SiteSummary {
+    pub id: String,
+    pub name: String,
+    pub published: bool,
+    pub restartable: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -252,6 +262,18 @@ pub struct Summary {
     pub metrics: Metrics,
     pub sites: Sites,
     pub alerts: AlertCounts,
+    pub pin_digits: u8,
+    pub processes: Vec<ProcessSummary>,
+    pub history: Vec<[f64; 4]>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProcessSummary {
+    pub pid: u32,
+    pub name: String,
+    pub cpu: f64,
+    pub memory: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

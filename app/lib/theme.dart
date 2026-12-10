@@ -1,4 +1,6 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:bd4c2faee406fd69 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 /// X Delta Core tokens (product spec, section 7).
@@ -10,8 +12,8 @@ abstract final class VigilColors {
   static const line2 = Color(0xFF2B3338);
   static const text = Color(0xFFECEFEC);
   static const muted = Color(0xFF8C9699);
-  static const gold = Color(0xFFDFBD72);
-  static const goldInk = Color(0xFF14110A);
+  static const gold = Color(0xFFE2C385);
+  static const goldInk = Color(0xFF141008);
   static const ivory = Color(0xFFC9CED0);
   static const ok = Color(0xFF9DC9B2);
   static const warn = Color(0xFFE7B75F);
@@ -21,6 +23,45 @@ abstract final class VigilColors {
 }
 
 const monoFamily = 'monospace';
+
+/// Translucent material for floating navigation and controls.
+class VigilGlass extends StatelessWidget {
+  const VigilGlass({super.key, required this.child, this.radius = 24});
+  final Widget child;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: const Color(0x55E2C385)),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xDE373126), Color(0xE215191A)]),
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
+
+class VigilBackdrop extends StatelessWidget {
+  const VigilBackdrop({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(gradient: RadialGradient(
+      center: Alignment(.65, -1), radius: 1.15,
+      colors: [Color(0xFF2C2418), Color(0xFF141718), VigilColors.background],
+      stops: [0, .54, 1],
+    )),
+    child: child,
+  );
+}
 
 ThemeData vigilTheme() {
   const scheme = ColorScheme.dark(

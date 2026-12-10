@@ -1,6 +1,18 @@
-# Server photos
+# Server images
 
-One photo per machine type that Keel reports in `server.hardware.kind`. All photos come from
+The current 15 transparent hardware illustrations were generated for Vigil with OpenAI ImageGen.
+Each prompt specified a photorealistic full object studio cutout, front and side visible on a transparent
+background, cool neutral light and no text, backdrop or watermark. The asset name identifies the hardware.
+
+The iMac, MacBook, laptop, desktop and phone show the Keel overview. The display edits used the
+Keel repository's `docs/screenshots/01-overview.jpg` demonstration as the screen reference.
+The edit prompt kept each device and transparent cutout, used the Keel hull mark and the real demonstration
+layout as references, and recoloured the dashboard accent to `#C9A45C` and `#E2C385` over charcoal.
+The phone uses the same demonstration cards in a stacked layout.
+
+## Credits for the previous photo set
+
+The previous set had one photo per machine type that Keel reports in `server.hardware.kind`. These photos came from
 [Unsplash](https://unsplash.com) and are used under the [Unsplash License](https://unsplash.com/license)
 (free to use, including commercially; no permission needed; photos may not be sold unaltered or used to
 build a competing image service). Downloaded with the official download button on each photo page on

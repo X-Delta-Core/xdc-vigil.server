@@ -151,6 +151,19 @@ class _NotchServerPageState extends State<NotchServerPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final sum = state.summaries[s.id];
+    if (!state.canView(s)) {
+      return SizedBox(height: NotchSizes.serverPageHeight - NotchSizes.notchHeight, child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ListView(children: [
+          Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+            onPressed: widget.onBack, icon: const Icon(Icons.arrow_back), label: const Text('Frota'),
+          )),
+          const SizedBox(height: 22),
+          PrivateNetworkNotice(state.core.networkKind(s.url)),
+          TextButton(onPressed: state.refreshing ? null : state.refresh, child: const Text('Voltar a verificar')),
+        ]),
+      ));
+    }
     final health = state.healthOf(s);
     final (pillText, pillColour) = switch (health) {
       Health.ok => ('Operacional', VigilColors.ok),
@@ -273,7 +286,10 @@ class _NotchServerPageState extends State<NotchServerPage> {
                       ),
                     ),
                     if (sum != null)
-                      ServerInsights(summary: sum, stale: health == Health.unknown)
+                      ...[
+                        ServerInsights(summary: sum, stale: health == Health.unknown),
+                        if (sum.processes.isNotEmpty) ServerProcesses(sum.processes),
+                      ]
                     else
                       const Muted('Dados do servidor indisponíveis.'),
                   ]),
@@ -352,17 +368,20 @@ class _Tabs extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: NotchColors.divider))),
+  Widget build(BuildContext context) => VigilGlass(radius: 22,
         child: Row(children: [
           for (var i = 0; i < tabs.length; i++)
             InkWell(
+              borderRadius: BorderRadius.circular(20),
               onTap: () => onSelect(i),
               child: Container(
                 height: 40,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: i == selected ? VigilColors.gold : Colors.transparent, width: 2))),
+                decoration: BoxDecoration(
+                  color: i == selected ? VigilColors.gold.withValues(alpha: .13) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
                 child: Text(tabs[i],
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: i == selected ? VigilColors.text : VigilColors.muted)),
               ),

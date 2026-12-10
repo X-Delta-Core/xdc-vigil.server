@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vigil/app_state.dart';
 import 'package:vigil/core/demo_core.dart';
@@ -97,6 +98,7 @@ void main() {
   final skip = _out == null;
   setUpAll(() async {
     if (!skip) {
+      FlutterSecureStorage.setMockInitialValues({});
       await Directory(_out!).create(recursive: true);
       await _loadFonts();
     }

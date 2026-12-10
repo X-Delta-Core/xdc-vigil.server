@@ -11,6 +11,14 @@
 
 # Vigil · Design system
 
+## Grafite, dourado e Liquid Glass
+
+Os controlos flutuantes usam vidro translúcido com reflexos dourados e contorno quente. Os gráficos, tabelas e diagnóstico usam fundos sólidos para preservar a leitura. O dourado principal usa o tom `#E2C385` do Keel. A cor de cada estado mantém o seu significado.
+
+No telemóvel, a marca aparece antes do teclado circular de PIN. Os pontos mostram quantos dígitos foram introduzidos. A preferência de movimento reduzido elimina a animação de entrada. No desktop, o vidro acompanha a navegação da cápsula e os separadores de diagnóstico.
+
+A frota e as páginas de servidor só mostram identidades e dados após uma resposta assinada pela rede privada. Quando a prova deixa de estar disponível, a interface oculta os dados e permite voltar a verificar a ligação.
+
 O Vigil partilha a identidade do [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server) e de xdeltacore.com: grafite quase preto, texto cor de marfim e dourado como único destaque. Acrescenta o que uma app de vigilância precisa: um conjunto calmo de estados, o notch, o anel do servidor e uma fotografia para cada máquina. Este documento é a referência para o tema Flutter (`app/lib/theme.dart`) e para as camadas nativas (`native/`). Os [requisitos de produto](prd.md) dizem o que cada ecrã faz.
 
 **A calma é a regra.** Cinzento quando está tudo bem. A cor só aparece quando algo precisa do utilizador, e nada se mexe nem pisca sem motivo.
@@ -231,7 +239,7 @@ No computador, o Vigil não tem uma janela normal: é esta faixa, sempre visíve
 
 ### Fotografias das máquinas
 
-Cada máquina aparece com uma **fotografia do seu tipo**, o `server.hardware.kind` que o Keel indica: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, e `unknown` para tudo o resto. O Keel deteta o tipo e um administrador pode corrigi-lo no Keel; o Vigil não tem escolha própria. As fotografias são recortes PNG transparentes em `app/assets/servers/<kind>.png`, com 1024 px, feitos por `tools/server_photos.py` a partir de fotografias do Unsplash (Unsplash License, créditos em `app/assets/servers/CREDITS.md`): o fundo é removido com o rembg, os buracos são preenchidos e a imagem é recortada. `vps`, `cloud` e `unknown` são recortes arredondados e esbatidos nas margens de uma fotografia de um centro de dados, porque a máquina real não se vê, e `container` usa a imagem de `vps`.
+Cada máquina aparece com uma ilustração do tipo que o Keel indica em `server.hardware.kind`. O administrador pode corrigir o tipo no Keel. As 15 imagens em `app/assets/servers/<kind>.png` mantêm o recorte transparente e pesam menos de 300 KiB cada. As cinco máquinas com ecrã mostram a visão geral de demonstração do Keel em dourado e grafite, com o logotipo atual. Os [créditos das imagens](../../app/assets/servers/CREDITS.md) identificam as referências usadas.
 
 - A fotografia é a mesma em todos os estados; o estado é dado pelo anel e pelo rótulo à volta.
 - Fica dentro dos anéis e na página do servidor, sobre qualquer fundo, e é descodificada ao tamanho em que é mostrada. A faixa do computador mostra símbolos, não fotografias.

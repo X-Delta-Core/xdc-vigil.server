@@ -55,7 +55,7 @@ class _FleetDrawerState extends State<FleetDrawer> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final servers = state.servers;
+    final servers = state.visibleServers;
     final warnings = servers.where((s) => state.healthOf(s) == Health.warn || state.healthOf(s) == Health.critical).length;
     final sites = state.summaries.values.fold<int>(0, (n, s) => n + s.sitesTotal);
     final q = _query.text.trim().toLowerCase();
@@ -101,13 +101,19 @@ class _FleetDrawerState extends State<FleetDrawer> {
               ])),
             ]),
           ),
-          Segmented(options: const ['Completo', 'Leve'], selected: widget.full ? 0 : 1, onSelect: (i) => widget.onFull(i == 0)),
+          VigilGlass(radius: 16, child: Segmented(options: const ['Completo', 'Leve'],
+            selected: widget.full ? 0 : 1, onSelect: (i) => widget.onFull(i == 0))),
           const SizedBox(width: 10),
           _HeaderButton(icon: Icons.bar_chart_rounded, label: 'Análise', onTap: () => widget.onSheet(NotchSheetKind.analysis)),
           const SizedBox(width: 10),
           _HeaderButton(icon: Icons.tune_rounded, label: 'Definições', onTap: () => widget.onSheet(NotchSheetKind.settings)),
         ]),
         const SizedBox(height: 16),
+        if (servers.length < state.servers.length)
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(
+            'Só são mostrados servidores com ligação privada confirmada.',
+            style: const TextStyle(color: VigilColors.muted),
+          )),
         // Machines, or search results while typing
         if (q.isNotEmpty)
           _SearchResults(
@@ -207,20 +213,19 @@ class _HeaderButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => VigilGlass(radius: 12, child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
           height: 34,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: VigilColors.line)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 15, color: VigilColors.gold),
             const SizedBox(width: 6),
             Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: NotchColors.soft)),
           ]),
         ),
-      );
+      ));
 }
 
 /// One machine: rings around its picture, name, system; in Completo also the numbers and the reason.

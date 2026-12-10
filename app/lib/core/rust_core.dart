@@ -47,7 +47,8 @@ class RustCore implements VigilCore {
       // Errors from Rust never include key material; keep only the first line.
       final text = e.toString().split('\n').first;
       // vigil_core::Error::Network ("network error: ...") means the panel was not reached at all.
-      throw VigilException(text, unreachable: text.contains('network error'));
+      throw VigilException(text, unreachable: text.contains('network error') ||
+          text.contains('A aplicação Vigil só funciona pela rede privada'));
     }
   }
 
@@ -120,6 +121,10 @@ class RustCore implements VigilCore {
   @override
   Future<void> closeTunnel(PairedServer server) =>
       _guard(() async => rs.tunnelClose(bindingJson: server.bindingJson, seed: await _seed()));
+
+  @override
+  Future<void> restartSite(PairedServer server, String id) =>
+      _guard(() async => rs.restartSite(bindingJson: server.bindingJson, seed: await _seed(), id: id));
 
   @override
   Future<void> unpair(PairedServer server) =>

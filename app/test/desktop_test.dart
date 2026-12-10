@@ -91,6 +91,22 @@ void main() {
     expect(find.text('Emparelhar'), findsOneWidget);
   });
 
+  testWidgets('losing private proof hides the open server and its fleet entry', (tester) async {
+    final state = await pump(tester);
+    await tester.tapAt(const Offset(500, 25));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('demo-web-01'));
+    await tester.pumpAndSettle();
+    expect(find.text('Abrir Keel'), findsOneWidget);
+    state.invalidateSummaries();
+    await tester.pumpAndSettle();
+    expect(find.text('Abrir Keel'), findsNothing);
+    expect(find.text('demo-web-01'), findsNothing);
+    await tester.tap(find.text('Frota'));
+    await tester.pumpAndSettle();
+    expect(find.text('demo-web-01'), findsNothing);
+  });
+
   test('two demo servers keep independent tunnels and addresses', () async {
     final core = DemoCore();
     final servers = (await core.loadServers()).where((server) => server.isAdmin).take(2).toList();

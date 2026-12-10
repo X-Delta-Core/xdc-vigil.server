@@ -296,6 +296,12 @@ impl<T: Transport> KeelClient<T> {
         self.signed_api(binding, device, "DELETE", "/api/vigil/v1/tunnel", Vec::new()).map(|_| ())
     }
 
+    pub fn restart_site(&self, binding: &ServerBinding, device: &DeviceKey, id: &str) -> Result<()> {
+        Self::require_admin(binding)?;
+        let body = serde_json::to_vec(&serde_json::json!({ "id": id })).expect("serializes");
+        self.signed_api(binding, device, "POST", "/api/vigil/v1/sites/restart", body).map(|_| ())
+    }
+
     /// Delegation: this phone registers a desktop key on the server.
     pub fn delegate(&self, binding: &ServerBinding, device: &DeviceKey, desktop_key_b64: &str, name: &str, platform: &str) -> Result<Delegated> {
         Self::require_admin(binding)?;

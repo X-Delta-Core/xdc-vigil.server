@@ -11,6 +11,7 @@ import 'desktop/notch_shell.dart';
 import 'screens/home_screen.dart';
 import 'theme.dart';
 import 'update/updater.dart';
+import 'widgets/device_lock.dart';
 
 /// `flutter run --dart-define=VIGIL_DEMO=true` starts in demo mode (fake data, no network, no keystore).
 const bool demoFromBuild = bool.fromEnvironment('VIGIL_DEMO');
@@ -47,8 +48,7 @@ void _startBackground(AppState state) {
     unawaited(Updater.markStarted());
     unawaited(state.updater.start());
   }
-  // Keep the strip current: Keel is asked again every 60 s.
-  Timer.periodic(const Duration(seconds: 60), (_) => state.refresh());
+  Timer.periodic(const Duration(seconds: 8), (_) => state.refresh());
 }
 
 class VigilApp extends StatefulWidget {
@@ -72,7 +72,7 @@ class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
       // Tells a pending install script that this version started; then a quiet check for a newer release.
       unawaited(Updater.markStarted());
       unawaited(widget.state.updater.start());
-      _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
         if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
           unawaited(widget.state.refresh());
         }
@@ -91,7 +91,9 @@ class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
   /// Back in the foreground: fresh state, linked computers brought up to date, and a quiet update check.
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s != AppLifecycleState.resumed || widget.state.core.isDemo) return;
+    if (widget.state.core.isDemo) return;
+    if (s == AppLifecycleState.paused) widget.state.invalidateSummaries();
+    if (s != AppLifecycleState.resumed) return;
     unawaited(widget.state.refresh());
     widget.state.phoneLink?.syncSoon();
     unawaited(widget.state.updater.check());
@@ -106,9 +108,11 @@ class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
           theme: vigilTheme(),
           builder: (context, child) => Column(children: [
             if (widget.state.core.isDemo) _DemoBanner(error: widget.startupError),
-            Expanded(child: child ?? const SizedBox()),
+            Expanded(child: widget.state.core.isDemo
+                ? (child ?? const SizedBox())
+                : _PhoneEntrance(child: DeviceLock(child: child ?? const SizedBox()))),
           ]),
-          home: const _PhoneEntrance(child: HomeScreen()),
+          home: const HomeScreen(),
         ),
       );
 }
@@ -122,13 +126,18 @@ class _PhoneEntrance extends StatelessWidget {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 1150),
+      curve: Curves.easeInOutCubic,
       child: child,
-      builder: (context, progress, content) => Opacity(
-        opacity: progress,
-        child: Transform.translate(offset: Offset(0, 10 * (1 - progress)), child: content),
-      ),
+      builder: (context, progress, content) => Stack(fit: StackFit.expand, children: [
+        IgnorePointer(ignoring: progress < 1, child: Opacity(opacity: const Interval(.46, 1).transform(progress), child: content)),
+        if (progress < 1)
+          IgnorePointer(child: Opacity(opacity: 1 - progress, child: DecoratedBox(
+            decoration: const BoxDecoration(gradient: RadialGradient(
+              radius: .9, colors: [Color(0xFF4A3820), VigilColors.background])),
+            child: Center(child: Transform.scale(scale: .72 + .42 * progress, child: const VigilMark(size: 92))),
+          ))),
+      ]),
     );
   }
 }

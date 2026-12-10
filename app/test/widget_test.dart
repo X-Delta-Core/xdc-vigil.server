@@ -2,7 +2,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart' show Center, Key, MaterialApp, Offset, Size, Widget;
+import 'package:flutter/material.dart' show Center, Key, MaterialApp, Offset, Scaffold, Size, Text, TextField, Widget;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vigil/app_state.dart';
 import 'package:vigil/core/demo_core.dart';
@@ -10,9 +11,37 @@ import 'package:vigil/core/handoff_transport.dart';
 import 'package:vigil/core/models.dart';
 import 'package:vigil/main.dart';
 import 'package:vigil/widgets/device_image.dart';
+import 'package:vigil/widgets/device_lock.dart';
 import 'package:vigil/widgets/rings.dart';
 
 void main() {
+  testWidgets('a stored PIN hides the mobile interface until it is verified', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'xdc.vigil.applock.pin': '123456'});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final state = AppState(DemoCore());
+    addTearDown(state.dispose);
+    await tester.pumpWidget(AppScope(
+      state: state,
+      child: MaterialApp(
+        builder: (_, child) => DeviceLock(child: child!),
+        home: const Scaffold(body: Text('Frota protegida')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Frota protegida'), findsNothing);
+    await tester.enterText(find.byType(TextField), '654321');
+    await tester.ensureVisible(find.text('Desbloquear'));
+    await tester.tap(find.text('Desbloquear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Código incorreto.'), findsOneWidget);
+    expect(find.text('Frota protegida'), findsNothing);
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.ensureVisible(find.text('Desbloquear'));
+    await tester.tap(find.text('Desbloquear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Frota protegida'), findsOneWidget);
+  });
+
   group('models', () {
     test('summary parsing is tolerant and computes health', () {
       // Keel's GET /api/vigil/v1/summary shape (server/vigil.py).

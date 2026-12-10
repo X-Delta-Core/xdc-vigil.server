@@ -36,6 +36,7 @@ class _AlertsTabState extends State<AlertsTab> {
           _alerts[s.id] = a;
           _failed.remove(s.id);
         }).catchError((Object _) {
+          _alerts.remove(s.id);
           _failed.add(s.id);
         }),
     ]);
@@ -51,12 +52,12 @@ class _AlertsTabState extends State<AlertsTab> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final entries = <(PairedServer, Alert)>[
-      for (final s in state.servers) for (final a in _alerts[s.id] ?? const <Alert>[]) (s, a),
+      for (final s in state.visibleServers) for (final a in _alerts[s.id] ?? const <Alert>[]) (s, a),
     ];
     final critical = entries.where((e) => e.$2.level == 'danger').toList();
     final warning = entries.where((e) => e.$2.level == 'warning').toList();
     final info = entries.where((e) => e.$2.level != 'danger' && e.$2.level != 'warning').toList();
-    final unreachable = [for (final s in state.servers) if (_failed.contains(s.id)) s];
+    final unreachable = state.servers.where((server) => !state.canView(server) || _failed.contains(server.id)).length;
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
@@ -78,7 +79,7 @@ class _AlertsTabState extends State<AlertsTab> {
                 padding: EdgeInsets.symmetric(vertical: 40),
                 child: Center(child: CircularProgressIndicator(color: VigilColors.gold)),
               )
-            else if (entries.isEmpty && unreachable.isEmpty)
+            else if (entries.isEmpty && unreachable == 0)
               const _Empty()
             else ...[
               for (final (s, a) in critical) ...[_AlertCard(server: s, alert: a, critical: true), const SizedBox(height: 12)],
@@ -100,10 +101,10 @@ class _AlertsTabState extends State<AlertsTab> {
                   ]),
                 ),
               ],
-              if (unreachable.isNotEmpty) ...[
+              if (unreachable > 0) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Sem contacto: ${unreachable.map((s) => s.name).join(', ')}. Os alertas destes servidores aparecem quando voltarem a responder.',
+                  'Os alertas de $unreachable ${unreachable == 1 ? 'servidor estão' : 'servidores estão'} ocultos até a ligação privada ser confirmada.',
                   style: const TextStyle(fontSize: 12.5, color: VigilColors.muted, height: 1.45),
                 ),
               ],

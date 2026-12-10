@@ -93,9 +93,9 @@ class _ServerScreenState extends State<ServerScreen> {
         final link = await keelLinkThroughTunnel(core, s, onTunnel: (t) {
           if (mounted) setState(() => _tunnel = t);
         });
-        // The contract opens the one-time link in the system browser, where the Keel session cookie must live.
+        // Keep Vigil available to renew the private-network proof while the dashboard is open.
         if (!mounted) return;
-        if (!await launchUrl(link, mode: LaunchMode.externalApplication)) {
+        if (!await launchUrl(link, mode: LaunchMode.inAppWebView)) {
           throw Exception('Não foi possível abrir o navegador.');
         }
       });
@@ -147,6 +147,19 @@ class _ServerScreenState extends State<ServerScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final summary = state.summaries[s.id];
+    if (!state.canView(s)) {
+      return Scaffold(
+        body: VigilBackdrop(child: SafeArea(child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Align(alignment: Alignment.centerLeft, child: VigilBackButton(onTap: () => Navigator.of(context).maybePop())),
+            const SizedBox(height: 32),
+            PrivateNetworkNotice(state.core.networkKind(s.url)),
+            TextButton(onPressed: state.refreshing ? null : state.refresh, child: const Text('Voltar a verificar')),
+          ],
+        ))),
+      );
+    }
     final health = state.healthOf(s);
     final off = state.offPrivateNetwork(s);
     final statusColour = switch (health) {
@@ -198,13 +211,17 @@ class _ServerScreenState extends State<ServerScreen> {
             ]),
             const SizedBox(height: 16),
             _MachineCard(server: s, summary: summary),
+            if (summary != null && summary.processes.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              ServerProcesses(summary.processes),
+            ],
             const SizedBox(height: 16),
             if (off) ...[PrivateNetworkNotice(state.core.networkKind(s.url)), const SizedBox(height: 16)],
             if (summary == null && !off) ...[_Unavailable(state.errors[s.id]), const SizedBox(height: 16)],
             SizedBox(
               height: 54,
               child: FilledButton.icon(
-                onPressed: _busy || (!s.isAdmin && _tunnel.phase != TunnelPhase.open) ? null : _openDashboard,
+                onPressed: off || _busy || (!s.isAdmin && _tunnel.phase != TunnelPhase.open) ? null : _openDashboard,
                 icon: _busy && _tunnel.phase == TunnelPhase.starting
                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.background))
                     : const Icon(Icons.lock_outline, size: 18),
@@ -255,7 +272,7 @@ class _ServerScreenState extends State<ServerScreen> {
                   },
                   sub: s.isAdmin ? 'acesso temporário ao Keel' : 'Administrador',
                   subColour: s.isAdmin ? null : VigilColors.maintenance,
-                  onTap: s.isAdmin && !_busy ? _toggleTunnel : null,
+                  onTap: s.isAdmin && !_busy && !off ? _toggleTunnel : null,
                 ),
                 _ActionTile(
                   label: 'Atualizar',
@@ -266,6 +283,12 @@ class _ServerScreenState extends State<ServerScreen> {
                           await _refreshTunnel();
                         }),
                 ),
+                if (s.isAdmin && summary != null && summary.sites.any((site) => site.restartable))
+                  _ActionTile(
+                    label: 'Reiniciar projeto',
+                    sub: 'sem voltar a publicar',
+                    onTap: _busy || off ? null : () => _restartProject(summary.sites),
+                  ),
               ],
             ),
             const SizedBox(height: 20),
@@ -275,7 +298,9 @@ class _ServerScreenState extends State<ServerScreen> {
             ],
             const Text('ALERTAS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
             const SizedBox(height: 10),
-            if (_alertsFailed)
+            if (off)
+              const Muted('Alertas indisponíveis fora da rede privada.', size: 13)
+            else if (_alertsFailed)
               const Muted('Não foi possível obter os alertas. Use Atualizar para tentar de novo.', size: 13)
             else if (_alerts == null)
               const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: VigilColors.gold)))
@@ -297,6 +322,34 @@ class _ServerScreenState extends State<ServerScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _restartProject(List<SiteSummary> sites) async {
+    final chosen = await showModalBottomSheet<SiteSummary>(
+      context: context,
+      builder: (context) => SafeArea(child: ListView(shrinkWrap: true, children: [
+        const ListTile(title: Text('Escolher projeto para reiniciar')),
+        for (final site in sites.where((site) => site.restartable))
+          ListTile(title: Text(site.name), onTap: () => Navigator.pop(context, site)),
+      ])),
+    );
+    if (!mounted || chosen == null) return;
+    final approve = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Reiniciar ${chosen.name}?'),
+        content: const Text('O projeto pode ficar indisponível durante o reinício.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Reiniciar')),
+        ],
+      ),
+    );
+    if (!mounted || approve != true) return;
+    await _run(() async {
+      await AppScope.read(context).core.restartSite(s, chosen.id);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reinício colocado na fila do Keel.')));
+    });
   }
 }
 
@@ -362,23 +415,18 @@ class _ActionTile extends StatelessWidget {
   final Color? subColour;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => VigilGlass(radius: 18, child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: VigilColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: VigilColors.line),
-          ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
             Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: onTap == null ? VigilColors.muted : VigilColors.text)),
             const SizedBox(height: 3),
             Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: subColour ?? VigilColors.muted)),
           ]),
         ),
-      );
+      ));
 }
 
 class _Unavailable extends StatelessWidget {

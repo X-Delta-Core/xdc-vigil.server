@@ -5,6 +5,29 @@ import 'package:flutter/services.dart';
 import '../core/models.dart';
 import '../theme.dart';
 
+class ServerProcesses extends StatelessWidget {
+  const ServerProcesses(this.processes, {super.key});
+  final List<ProcessSummary> processes;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ExpansionTile(
+      leading: const Icon(Icons.memory_rounded),
+      title: const Text('Processos em execução'),
+      subtitle: Text('${processes.length} processos com maior uso de recursos'),
+      children: [
+        for (final process in processes)
+          ListTile(
+            dense: true,
+            title: Text(process.name, overflow: TextOverflow.ellipsis),
+            subtitle: Text('PID ${process.pid} · ${(process.memory / 1048576).toStringAsFixed(1)} MB'),
+            trailing: Text('${process.cpu.toStringAsFixed(1)}% CPU'),
+          ),
+      ],
+    ),
+  );
+}
+
 /// Shared telemetry and diagnostics for the phone and the desktop drawer.
 class ServerInsights extends StatefulWidget {
   const ServerInsights({super.key, required this.summary, required this.stale});

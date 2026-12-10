@@ -6,6 +6,28 @@ import 'vigil_core.dart';
 
 /// Minutes a tunnel opened by "Abrir Keel" stays up (contract: 5 to 120).
 const int keelTunnelMinutes = 15;
+final _keelHeartbeats = <String, Timer>{};
+
+void _maintainKeelAccess(VigilCore core, PairedServer server) {
+  _keelHeartbeats.remove(server.id)?.cancel();
+  var pending = false;
+  _keelHeartbeats[server.id] = Timer.periodic(const Duration(seconds: 8), (timer) async {
+    if (pending) return;
+    pending = true;
+    var keep = false;
+    try {
+      keep = (await core.tunnelStatus(server).timeout(const Duration(seconds: 6))).phase == TunnelPhase.open;
+    } on Exception {
+      // The server expires the browser session when private connectivity stops.
+    } finally {
+      pending = false;
+      if (!keep && identical(_keelHeartbeats[server.id], timer)) {
+        _keelHeartbeats.remove(server.id);
+        timer.cancel();
+      }
+    }
+  });
+}
 
 /// Wait for this server's current start, with one request in flight at a time.
 Future<TunnelStatus> waitForKeelTunnel(
@@ -64,7 +86,9 @@ Future<Uri> keelLinkThroughTunnel(
     await waitForKeelTunnel(core, server, t, onTunnel: onTunnel, poll: poll, timeout: timeout);
   }
   try {
-    return await core.dashboardLink(server);
+    final link = await core.dashboardLink(server);
+    _maintainKeelAccess(core, server);
+    return link;
   } on VigilException catch (e) {
     // The tunnel closed between the two calls (expired).
     if (e.message.contains('tunnel closed')) {

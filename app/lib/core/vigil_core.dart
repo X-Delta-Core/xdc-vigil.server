@@ -29,6 +29,7 @@ abstract class VigilCore {
   Future<TunnelStatus> tunnelStatus(PairedServer server);
   Future<TunnelStatus> startTunnel(PairedServer server, int minutes);
   Future<void> closeTunnel(PairedServer server);
+  Future<void> restartSite(PairedServer server, String id);
   Future<void> unpair(PairedServer server);
 
   // Desktop delegation.

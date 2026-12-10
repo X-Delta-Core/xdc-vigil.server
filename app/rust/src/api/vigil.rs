@@ -169,6 +169,11 @@ pub fn tunnel_close(binding_json: String, seed: Vec<u8>) -> Result<()> {
     Ok(c.client.tunnel_close(&binding(&binding_json)?, &key(seed)?)?)
 }
 
+pub fn restart_site(binding_json: String, seed: Vec<u8>, id: String) -> Result<()> {
+    let c = core()?;
+    Ok(c.client.restart_site(&binding(&binding_json)?, &key(seed)?, &id)?)
+}
+
 pub fn unpair_self(binding_json: String, seed: Vec<u8>) -> Result<()> {
     let c = core()?;
     Ok(c.client.unpair_self(&binding(&binding_json)?, &key(seed)?)?)

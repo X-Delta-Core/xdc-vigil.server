@@ -47,6 +47,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>O Vigil usa a câmara apenas para ler o QR code de emparelhamento do Keel ou de um computador.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Desbloquear a aplicação Vigil com reconhecimento facial.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>O Vigil entrega servidores a um computador na mesma rede quando o autoriza a partir deste telemóvel.</string>
 	<key>NSAppTransportSecurity</key>

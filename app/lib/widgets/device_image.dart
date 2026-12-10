@@ -59,7 +59,7 @@ class ServerPhoto extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.contain,
-      // Decode at display size; the files are 1024 px squares.
+      // Decode near display size, keeping the source proportions.
       cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
       filterQuality: FilterQuality.medium,
       semanticLabel: hardwareKindLabel(kind),

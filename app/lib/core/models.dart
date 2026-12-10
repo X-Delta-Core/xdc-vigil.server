@@ -108,7 +108,8 @@ class Usage {
 }
 
 typedef MetricPoint = ({DateTime at, double cpu, double memory, double disk});
-typedef SiteSummary = ({String name, bool published});
+typedef SiteSummary = ({String id, String name, bool published, bool restartable});
+typedef ProcessSummary = ({String name, int pid, double cpu, double memory});
 
 /// `GET /api/vigil/v1/summary` (Keel shape: server, metrics, sites, alerts).
 class Summary {
@@ -130,6 +131,8 @@ class Summary {
     this.hardware = Hardware.unknown,
     this.history = const [],
     this.sites = const [],
+    this.processes = const [],
+    this.pinDigits = 0,
   });
 
   final Hardware hardware;
@@ -149,6 +152,8 @@ class Summary {
   final int alertsWarning;
   final List<MetricPoint> history;
   final List<SiteSummary> sites;
+  final List<ProcessSummary> processes;
+  final int pinDigits;
 
   int get alerts => alertsDanger + alertsWarning;
   double get diskPercent => disk.percent;
@@ -168,6 +173,7 @@ class Summary {
     final alerts = _map(m['alerts']);
     final points = m['history'];
     final items = sites['items'];
+    final processes = m['processes'];
     return Summary(
       name: _str(server['name']),
       version: _str(server['keel']),
@@ -183,6 +189,13 @@ class Summary {
       sitesPublished: _num(sites['published']).toInt(),
       alertsDanger: _num(alerts['danger']).toInt(),
       alertsWarning: _num(alerts['warning']).toInt(),
+      pinDigits: m['pin_digits'] == 6 ? 6 : (m['pin_digits'] == 4 ? 4 : 0),
+      processes: [
+        if (processes is List)
+          for (final p in processes)
+            if (p is Map && p['name'] is String)
+              (name: p['name'] as String, pid: _num(p['pid']).toInt(), cpu: _num(p['cpu']), memory: _num(p['memory'])),
+      ],
       history: [
         if (points is List)
           for (final p in points)
@@ -195,7 +208,8 @@ class Summary {
         if (items is List)
           for (final item in items)
             if (item is Map && item['name'] is String)
-              (name: item['name'] as String, published: item['published'] == true),
+              (id: _str(item['id']), name: item['name'] as String, published: item['published'] == true,
+               restartable: item['restartable'] == true),
       ],
       hardware: Hardware.parse(server['hardware']),
     );

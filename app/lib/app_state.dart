@@ -104,6 +104,17 @@ class AppState extends ChangeNotifier {
   }
   final Map<String, Summary> summaries = {};
   final Map<String, String> errors = {};
+  int _visibilityRevision = 0;
+
+  List<PairedServer> get visibleServers => [for (final server in servers) if (canView(server)) server];
+
+  bool canView(PairedServer server) => summaries.containsKey(server.id);
+
+  void invalidateSummaries() {
+    _visibilityRevision++;
+    summaries.clear();
+    notifyListeners();
+  }
 
   /// True once the stored servers have been read (before that, screens show a short loading state).
   bool loaded = false;
@@ -133,10 +144,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _refresh() async {
+    final revision = _visibilityRevision;
     var hardwareChanged = false;
     await Future.wait([
       for (final s in servers)
-        core.summary(s).then((v) {
+        core.summary(s).timeout(const Duration(seconds: 6)).then((v) {
+          if (revision != _visibilityRevision || !servers.contains(s)) return;
           summaries[s.id] = v;
           errors.remove(s.id);
           unreachable.remove(s.id);
@@ -146,8 +159,10 @@ class AppState extends ChangeNotifier {
             hardwareChanged = true;
           }
         }).catchError((Object e) {
+          if (revision != _visibilityRevision || !servers.contains(s)) return;
           errors[s.id] = e.toString();
-          if (e is VigilException && e.unreachable) {
+          summaries.remove(s.id);
+          if (e is TimeoutException || (e is VigilException && e.unreachable)) {
             unreachable.add(s.id);
           } else {
             unreachable.remove(s.id);
@@ -157,7 +172,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (hardwareChanged) await core.saveServers(servers);
     if (!isPhone && !core.isDemo) {
-      await NativeBridge.update([for (final s in servers) (name: s.name, health: healthOf(s), kind: s.kind)], fleetSentence());
+      await NativeBridge.update([for (final s in visibleServers) (name: s.name, health: healthOf(s), kind: s.kind)], fleetSentence());
     }
   }
 

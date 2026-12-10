@@ -37,8 +37,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (empty) return const Scaffold(backgroundColor: VigilColors.background, body: _Welcome());
     final alerts = state.summaries.values.fold<int>(0, (n, s) => n + s.alerts);
     return Scaffold(
+      extendBody: true,
       backgroundColor: _tab == 0 ? NotchBlack.colour : VigilColors.background,
-      body: IndexedStack(index: _tab, children: const [_FleetTab(), AlertsTab(), SettingsScreen()]),
+      body: VigilBackdrop(child: IndexedStack(index: _tab, children: const [_FleetTab(), AlertsTab(), SettingsScreen()])),
       bottomNavigationBar: _TabBar(
         selected: _tab,
         onSelect: (i) => setState(() => _tab = i),
@@ -82,13 +83,11 @@ class _TabBar extends StatelessWidget {
   final List<(IconData, String, int)> items;
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xF50A0D0F),
-          border: Border(top: BorderSide(color: Color(0xFF14191C))),
-        ),
-        child: SafeArea(
-          top: false,
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: VigilGlass(
+          radius: 32,
           child: Row(children: [
             for (var i = 0; i < items.length; i++)
               Expanded(
@@ -289,11 +288,11 @@ class _FleetTabState extends State<_FleetTab> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final rank = {Health.critical: 3, Health.warn: 2, Health.unknown: 1, Health.ok: 0};
-    final sorted = [...state.servers]..sort((a, b) => rank[state.healthOf(b)]!.compareTo(rank[state.healthOf(a)]!));
+    final sorted = state.visibleServers..sort((a, b) => rank[state.healthOf(b)]!.compareTo(rank[state.healthOf(a)]!));
     final matches = sorted.where((s) =>
         s.name.toLowerCase().contains(_query) || (Uri.tryParse(s.url)?.host.toLowerCase().contains(_query) ?? false));
     final waiting = state.servers.isNotEmpty && state.summaries.isEmpty && state.errors.isEmpty;
-    final allDown = state.servers.isNotEmpty && state.servers.every((s) => state.errors.containsKey(s.id));
+    final allDown = state.servers.isNotEmpty && sorted.isEmpty;
     final anyOffNetwork = state.servers.any(state.offPrivateNetwork);
     return SafeArea(
       bottom: false,
@@ -318,7 +317,7 @@ class _FleetTabState extends State<_FleetTab> {
             ]),
             const SizedBox(height: 18),
             UpdateBanner(updater: state.updater),
-            if (state.servers.isNotEmpty) ...[
+            if (sorted.isNotEmpty) ...[
               _Sentence(state: state),
               const SizedBox(height: 18),
             ],
@@ -363,9 +362,9 @@ class _FleetTabState extends State<_FleetTab> {
               ),
               const SizedBox(height: 14),
             ],
-            if (_query.isEmpty)
+            if (_query.isEmpty && sorted.isNotEmpty)
               _FleetRings(sorted: sorted)
-            else if (matches.isEmpty)
+            else if (_query.isNotEmpty && matches.isEmpty)
               const Muted('Nenhum servidor corresponde à pesquisa.')
             else
               for (final s in matches)

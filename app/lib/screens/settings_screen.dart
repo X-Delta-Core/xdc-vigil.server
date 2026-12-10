@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../widgets/device_lock.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -68,6 +69,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ]),
           _Section('Este dispositivo', [
+            if (!state.core.isDemo && (Platform.isAndroid || Platform.isIOS))
+              _Row(icon: Icons.lock_outline, title: 'Código e biometria', onTap: DeviceLock.configure(context)),
             _Row(
               icon: Platform.isIOS || Platform.isAndroid ? Icons.smartphone_rounded : Icons.computer_rounded,
               title: _platform,
@@ -100,7 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _Row(
               icon: Icons.photo_library_outlined,
               title: 'Fotografias dos servidores',
-              subtitle: 'Unsplash · autores e licença',
+              subtitle: 'Ilustrações de hardware · créditos',
               onTap: () => _credits(context),
             ),
             _Row(

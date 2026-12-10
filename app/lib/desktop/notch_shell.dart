@@ -85,6 +85,7 @@ class _NotchShellState extends State<NotchShell> {
   Timer? _leaveTimer;
   Timer? _messageTimer;
   String? _message;
+  String? _messageServer;
   Health _messageHealth = Health.ok;
   final Map<String, Health> _lastHealth = {};
   AppState? _state;
@@ -138,7 +139,11 @@ class _NotchShellState extends State<NotchShell> {
   /// A server changed state: say why in the strip (canvas: warning for 4 s, critical until it is seen).
   void _onFleet() {
     final s = _state!;
-    for (final server in s.servers) {
+    final online = s.visibleServers;
+    if (_message != null && !online.any((server) => server.id == _messageServer)) {
+      setState(() => _message = null);
+    }
+    for (final server in online) {
       final now = s.healthOf(server);
       final before = _lastHealth[server.id];
       _lastHealth[server.id] = now;
@@ -147,6 +152,7 @@ class _NotchShellState extends State<NotchShell> {
         _messageTimer?.cancel();
         setState(() {
           _message = '${server.name} · ${reasonFor(s, server)}';
+          _messageServer = server.id;
           _messageHealth = now;
         });
         if (now != Health.critical) {
@@ -310,7 +316,7 @@ class _NotchShellState extends State<NotchShell> {
   List<Widget> _glyphs(AppState state) {
     final sites = state.summaries.values.fold<int>(0, (n, s) => n + s.sitesPublished).clamp(0, 12);
     return [
-      for (final s in state.servers) NotchGlyph(state.healthOf(s)),
+      for (final s in state.visibleServers) NotchGlyph(state.healthOf(s)),
       if (sites > 0 && !_hasNotch) Container(width: 1, height: 14, margin: const EdgeInsets.symmetric(horizontal: 4), color: NotchColors.strong),
       for (var i = 0; i < sites; i++) const Padding(padding: EdgeInsets.symmetric(horizontal: 3), child: SiteGlyph()),
     ];
@@ -343,7 +349,8 @@ class _NotchShellState extends State<NotchShell> {
         constraints: BoxConstraints(minWidth: width),
         height: _notch?.height ?? NotchSizes.notchHeight,
         decoration: BoxDecoration(
-          color: NotchColors.black,
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF2C2418), Color(0xFF141718), VigilColors.background]),
           borderRadius: open ? null : const BorderRadius.vertical(bottom: Radius.circular(18)),
           boxShadow: _messageHealth == Health.critical && _message != null && !open
               ? const [BoxShadow(color: Color(0x4DF4AFA3), spreadRadius: 1)]
@@ -413,7 +420,8 @@ class _NotchShellState extends State<NotchShell> {
         key: _panelKey,
         width: NotchSizes.drawerWidth,
         decoration: BoxDecoration(
-          color: NotchColors.black,
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF211E18), Color(0xFF141718), VigilColors.background]),
           borderRadius: radius,
           border: _hasNotch
               ? const Border(left: BorderSide(color: NotchColors.border), right: BorderSide(color: NotchColors.border), bottom: BorderSide(color: NotchColors.border))
@@ -474,7 +482,7 @@ class _Legend extends StatelessWidget {
               padding: EdgeInsets.only(bottom: 9),
               child: Text('Ainda sem servidores. Clique para emparelhar o primeiro.', style: TextStyle(fontSize: 13, color: VigilColors.muted)),
             ),
-          for (final s in state.servers)
+          for (final s in state.visibleServers)
             Padding(
               padding: const EdgeInsets.only(bottom: 9),
               child: Row(children: [

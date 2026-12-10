@@ -8,6 +8,10 @@ import 'vigil_core.dart';
 /// Demo mode for presentations and public screenshots. All data is fake, names end in `.example`,
 /// and nothing touches the network or the keystore.
 class DemoCore implements VigilCore {
+  @override
+  Future<void> restartSite(PairedServer server, String id) async {
+    throw const VigilException('O modo de demonstração não reinicia projetos.');
+  }
   DemoCore();
 
   @override
@@ -93,6 +97,11 @@ class DemoCore implements VigilCore {
       alertsDanger: s.down,
       alertsWarning: s.alerts - s.down,
       hardware: server.hardware,
+      processes: const [
+        (name: 'xdc-panel', pid: 1189, cpu: 3.2, memory: 102760448),
+        (name: 'cloudflared', pid: 1264, cpu: 1.4, memory: 85983232),
+        (name: 'tailscaled', pid: 606, cpu: .8, memory: 41943040),
+      ],
       history: [
         for (var i = 12; i >= 0; i--)
           (at: now.subtract(Duration(minutes: i * 5)), cpu: (s.cpu - i % 4 * 3).clamp(0, 100).toDouble(),
@@ -100,7 +109,7 @@ class DemoCore implements VigilCore {
       ],
       sites: [
         for (var i = 1; i <= s.up + s.down; i++)
-          (name: 'site-$i.${server.name}.example', published: i <= s.up),
+          (id: 'demo-$i', name: 'site-$i.${server.name}.example', published: i <= s.up, restartable: false),
       ],
     );
   }
