@@ -243,6 +243,8 @@ pub struct SiteSummary {
     pub name: String,
     pub published: bool,
     pub restartable: bool,
+    pub deployed_at: Option<f64>,
+    pub restart_status: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

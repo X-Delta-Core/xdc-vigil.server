@@ -92,11 +92,12 @@ function Restore {
     Retry { Move-Item -LiteralPath \$previous -Destination \$target } 'restore previous version'
     Log 'previous version restored'
   }
-  Start-Process -FilePath \$exe
+  Start-Process -FilePath \$exe -WorkingDirectory \$target
 }
 try {
   Log 'install: waiting for Vigil to exit'
   Wait-Process -Id $pid -Timeout 60 -ErrorAction SilentlyContinue
+  if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { throw 'Vigil did not exit before the update timeout' }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   Retry {
     Remove-Tree \$staging
@@ -109,7 +110,7 @@ try {
   Retry { Move-Item -LiteralPath \$staging -Destination \$target } 'move new version in place'
   if (Test-Path -LiteralPath \$marker) { Remove-Item -LiteralPath \$marker -Force }
   Log 'install: new version in place, starting it'
-  Start-Process -FilePath \$exe
+  Start-Process -FilePath \$exe -WorkingDirectory \$target
   for (\$i = 0; \$i -lt 60; \$i++) {
     if (Test-Path -LiteralPath \$marker) {
       Log 'install: new version started'$registry
@@ -125,7 +126,9 @@ try {
   Restore
 } catch {
   Log ("install failed: " + \$_.Exception.Message)
-  if (\$movedCurrent) { Restore } else { Start-Process -FilePath \$exe }
+  if (\$movedCurrent) { Restore } elseif (-not (Get-Process -Id $pid -ErrorAction SilentlyContinue)) {
+    Start-Process -FilePath \$exe -WorkingDirectory \$target
+  }
   exit 1
 }
 ''');

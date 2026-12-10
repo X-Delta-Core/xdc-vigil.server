@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../screens/desktop_code_screen.dart';
 import '../theme.dart';
 import '../update/update_banner.dart';
+import '../widgets/ai_services.dart';
 import '../widgets/private_network.dart';
 import 'desktop_window.dart';
 import 'notch_shell.dart' show reasonFor;
@@ -195,6 +196,7 @@ class _SettingsPageState extends State<_SettingsPage> {
         ),
       ]),
       _Section('Atualizações', [UpdatePanel(updater: u, background: NotchColors.card)]),
+      const _Section('Serviços de IA', [AiServices()]),
       const SizedBox(height: 6),
       Align(
         alignment: Alignment.centerLeft,

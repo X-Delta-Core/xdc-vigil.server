@@ -7,8 +7,19 @@ import 'package:vigil/app_state.dart';
 import 'package:vigil/core/demo_core.dart';
 import 'package:vigil/core/keel_access.dart';
 import 'package:vigil/core/models.dart';
+import 'package:vigil/core/vigil_core.dart';
 import 'package:vigil/desktop/desktop_window.dart';
 import 'package:vigil/desktop/notch_shell.dart';
+
+class _NetworkDemoCore extends DemoCore {
+  bool online = true;
+
+  @override
+  Future<TunnelStatus> tunnelStatus(PairedServer server) async {
+    if (!online) throw const VigilException('Sem ligação', unreachable: true);
+    return const TunnelStatus(TunnelPhase.closed);
+  }
+}
 
 /// The desktop shell with the demo fleet. The native window channel is faked: it records the shapes the
 /// shell asks the window to show (the visible and clickable area).
@@ -28,13 +39,13 @@ void main() {
     );
   });
 
-  Future<AppState> pump(WidgetTester tester) async {
+  Future<AppState> pump(WidgetTester tester, {DemoCore? core}) async {
     tester.view.physicalSize = const Size(1000, 880);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    final state = AppState(DemoCore());
+    final state = AppState(core ?? DemoCore());
     await tester.pumpWidget(DesktopNotchApp(state: state));
     // The demo core answers after short delays: let the test clock run them.
     unawaited(state.load());
@@ -92,19 +103,28 @@ void main() {
   });
 
   testWidgets('losing private proof hides the open server and its fleet entry', (tester) async {
-    final state = await pump(tester);
+    final core = _NetworkDemoCore();
+    final state = await pump(tester, core: core);
     await tester.tapAt(const Offset(500, 25));
     await tester.pumpAndSettle();
     await tester.tap(find.text('demo-web-01'));
     await tester.pumpAndSettle();
     expect(find.text('Abrir Keel'), findsOneWidget);
-    state.invalidateSummaries();
+    core.online = false;
+    await state.poll();
     await tester.pumpAndSettle();
     expect(find.text('Abrir Keel'), findsNothing);
     expect(find.text('demo-web-01'), findsNothing);
     await tester.tap(find.text('Frota'));
     await tester.pumpAndSettle();
     expect(find.text('demo-web-01'), findsNothing);
+    core.online = true;
+    final renewed = state.poll();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await renewed;
+    await tester.pumpAndSettle();
+    expect(find.text('demo-web-01'), findsOneWidget);
   });
 
   test('two demo servers keep independent tunnels and addresses', () async {

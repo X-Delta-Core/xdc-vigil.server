@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../update/update_banner.dart';
+import '../widgets/ai_services.dart';
 import '../widgets/private_network.dart';
 import 'computers_screen.dart';
 
@@ -94,6 +95,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           UpdatePanel(updater: u),
           const SizedBox(height: 18),
+          _Section('Serviços de IA', [const AiServices()]),
           _Section('Sobre', [
             _Row(
               icon: Icons.description_outlined,

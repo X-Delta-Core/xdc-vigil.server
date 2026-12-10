@@ -109,7 +109,8 @@ class DemoCore implements VigilCore {
       ],
       sites: [
         for (var i = 1; i <= s.up + s.down; i++)
-          (id: 'demo-$i', name: 'site-$i.${server.name}.example', published: i <= s.up, restartable: false),
+          (id: 'demo-$i', name: 'site-$i.${server.name}.example', published: i <= s.up, restartable: false,
+           deployedAt: null, restartStatus: null),
       ],
     );
   }

@@ -60,6 +60,11 @@ class MainActivity : FlutterFragmentActivity() {
                 result.error("bad_path", "APK not found", null)
                 return@setMethodCallHandler
             }
+            val incoming = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            if (incoming?.packageName != packageName) {
+                result.error("wrong_package", "O APK não pertence à Vigil instalada.", null)
+                return@setMethodCallHandler
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
                 // The user must allow "Install unknown apps" for Vigil once; open that setting.
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))

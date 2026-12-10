@@ -48,7 +48,7 @@ void _startBackground(AppState state) {
     unawaited(Updater.markStarted());
     unawaited(state.updater.start());
   }
-  Timer.periodic(const Duration(seconds: 8), (_) => state.refresh());
+  Timer.periodic(const Duration(seconds: 8), (_) => state.poll());
 }
 
 class VigilApp extends StatefulWidget {
@@ -74,7 +74,7 @@ class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
       unawaited(widget.state.updater.start());
       _refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
         if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-          unawaited(widget.state.refresh());
+          unawaited(widget.state.poll());
         }
       });
     }

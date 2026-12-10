@@ -89,6 +89,7 @@ String _statusLine(Updater u) {
     UpdatePhase.installing => Platform.isAndroid ? 'A abrir o instalador do Android…' : 'A instalar · o Vigil fecha e volta a abrir sozinho',
     UpdatePhase.needsPermission || UpdatePhase.waitingInstaller => u.message ?? '',
     UpdatePhase.failed => u.message ?? 'A atualização falhou.',
+    _ when u.updateReady => 'Atualização verificada e pronta a instalar.',
     _ => _storeOnly(u)
         ? (Platform.isIOS ? 'Disponível na App Store / TestFlight.' : 'Transfira a nova versão na página de versões.')
         : 'Nova versão disponível · ${offer != null && offer.assetSize > 0 ? '${_mb(offer.assetSize)} MB · ' : ''}assinada pela X Delta Core',
@@ -208,6 +209,25 @@ class _UpdatePanelState extends State<UpdatePanel> {
               ]),
               const SizedBox(height: 16),
               ..._body(u),
+              if (u.installationNotice != null) Muted(u.installationNotice!),
+              if (u.supportsAutomatic)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(Platform.isAndroid ? 'Preparar atualizações automaticamente' : 'Instalar atualizações automaticamente'),
+                  subtitle: Platform.isAndroid ? const Text('A confirmação é feita no instalador do Android.') : null,
+                  value: u.automatic,
+                  onChanged: (value) async {
+                    try {
+                      await u.setAutomatic(value);
+                    } catch (_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Não foi possível guardar a preferência de atualização.')),
+                        );
+                      }
+                    }
+                  },
+                ),
               const SizedBox(height: 16),
               if (p != null) ...[
                 SizedBox(

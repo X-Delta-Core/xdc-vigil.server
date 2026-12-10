@@ -239,6 +239,17 @@ release signing uses the `ANDROID_KEYSTORE_*` secrets; every release must use th
 (`WINDOWS_CERT_*`) and Developer ID with notarization (`APPLE_*`) are used automatically once those secrets
 exist; without them the release is the unsigned prototype.
 
+For 0.2.0, push the commit and the annotated `v0.2.0` tag together with
+`git push --atomic origin main refs/tags/v0.2.0`. The branch workflow checks for the stable tag on that commit so
+the tag workflow can publish the stable release. Verify that the Release workflow builds all three platforms and
+publishes the signed manifest with the downloads.
+
+For the rollout check, update an existing Windows installation and an Android installation signed with the same
+Android key. Confirm that Vigil displays the new version and keeps paired devices and preferences. With Keel
+0.9.2, open the configured tunnel domain on each platform, disconnect Tailscale and confirm that the app hides
+the server data and the browser denies further dashboard requests. Reconnect and verify that the server appears
+again. Repeat with two Keel servers on separate domains and close just one tunnel.
+
 Release files (stable names, linked by Keel as `releases/latest/download/<name>`):
 
 | File | Manifest `kind` | Use |

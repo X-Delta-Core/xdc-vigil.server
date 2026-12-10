@@ -120,10 +120,19 @@ class _ServerInsightsState extends State<ServerInsights> {
               ),
               if (widget.stale) const Muted('Últimos dados disponíveis'),
               const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                Chip(label: Text('CPU ${summary.cpu.toStringAsFixed(1)}%')),
+                Chip(label: Text('RAM ${summary.memory.percent.toStringAsFixed(1)}%')),
+                Chip(label: Text('Disco ${summary.diskPercent.toStringAsFixed(1)}%')),
+                Chip(label: Text('Ligado há ${summary.uptime.inDays} d ${summary.uptime.inHours % 24} h')),
+              ]),
+              const SizedBox(height: 8),
               Muted(
                 'Receção ${_rate(summary.rx)} · Envio ${_rate(summary.tx)}',
                 size: 12,
               ),
+              if (summary.load.isNotEmpty)
+                Muted('Carga média · ${summary.load.map((value) => value.toStringAsFixed(2)).join(' / ')}', size: 12),
               if (history.length > 1) ...[
                 const SizedBox(height: 14),
                 Wrap(
@@ -230,7 +239,17 @@ class _ServerInsightsState extends State<ServerInsights> {
               overflow: TextOverflow.ellipsis,
             ),
             trailing: Muted(
-              site.published ? 'Publicado' : 'Por publicar',
+              switch (site.restartStatus) {
+                'queued' => 'Reinício em fila',
+                'running' => 'A reiniciar',
+                'success' => 'Reinício concluído',
+                'failed' => 'Reinício falhou',
+                _ => site.published ? 'Publicado' : 'Por publicar',
+              },
+              size: 11,
+            ),
+            subtitle: site.deployedAt == null ? null : Muted(
+              'Último deploy · ${MaterialLocalizations.of(context).formatShortDate(DateTime.fromMillisecondsSinceEpoch((site.deployedAt! * 1000).round()))}',
               size: 11,
             ),
           ),

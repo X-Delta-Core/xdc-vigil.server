@@ -40,8 +40,8 @@ Future<void> openTailscale() async {
 }
 
 String offNetworkText(NetworkKind kind) => kind == NetworkKind.tailscale
-    ? 'Fora da rede privada. Ligue o Tailscale neste aparelho, com a mesma conta (tailnet) do servidor.'
-    : 'Fora da rede privada. Ligue o Tailscale (ou a VPN deste servidor) neste aparelho, ou ligue-se à mesma rede local.';
+    ? 'Não foi possível confirmar a ligação ao Keel. Se o Tailscale já estiver ligado, confirme que a Vigil está incluída na VPN e que o servidor responde na mesma tailnet.'
+    : 'Não foi possível confirmar a ligação privada ao Keel. Confirme a VPN ou a rede local configurada neste servidor.';
 
 /// Shown instead of "Sem contacto" when a private-network server cannot be reached.
 class PrivateNetworkNotice extends StatelessWidget {

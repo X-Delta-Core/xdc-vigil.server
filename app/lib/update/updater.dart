@@ -70,10 +70,30 @@ class Updater extends ChangeNotifier {
 
   /// The version this copy replaced, when it started for the first time after an update (shown once).
   String? updatedFrom;
+  String? installationNotice;
 
   /// A download already verified for [offer] (Android retries after the permission without downloading again).
   File? _verified;
   Timer? _periodic;
+  bool automatic = false;
+  bool _checking = false;
+  String? _autoAttempt;
+
+  bool get supportsAutomatic => canSelfInstall() && !core.isDemo;
+  bool get updateReady => _verified != null;
+
+  File _attemptFile(Directory dir) => File('${dir.path}${Platform.pathSeparator}automatic-attempt');
+
+  Future<void> setAutomatic(bool value) async {
+    final dir = await _dir();
+    await File('${dir.path}${Platform.pathSeparator}automatic').writeAsString(value ? 'on' : 'off');
+    automatic = value;
+    _autoAttempt = null;
+    final attempt = _attemptFile(dir);
+    if (await attempt.exists()) await attempt.delete();
+    notifyListeners();
+    if (value) unawaited(check());
+  }
 
   static const _channel = MethodChannel('xdc.vigil/update');
 
@@ -95,7 +115,20 @@ class Updater extends ChangeNotifier {
     if (core.isDemo) return;
     try {
       final d = await _dir();
+      final preference = File('${d.path}${Platform.pathSeparator}automatic');
+      automatic = await preference.exists() && (await preference.readAsString()).trim() == 'on';
+      final attempt = _attemptFile(d);
+      if (await attempt.exists()) _autoAttempt = (await attempt.readAsString()).trim();
       final f = File('${d.path}${Platform.pathSeparator}installed-version');
+      final pending = File('${d.path}${Platform.pathSeparator}pending-version');
+      if (await pending.exists()) {
+        final expected = (await pending.readAsString()).trim();
+        await pending.delete();
+        if (expected != appVersion) {
+          installationNotice = 'A instalação da versão $expected não terminou. A versão $appVersion continua disponível.';
+        }
+        notifyListeners();
+      }
       final before = await f.exists() ? (await f.readAsString()).trim() : null;
       if (before != null && before.isNotEmpty && before != appVersion) {
         updatedFrom = before;
@@ -166,16 +199,17 @@ class Updater extends ChangeNotifier {
 
   Future<void> check({bool quiet = true}) async {
     final platform = updatePlatform();
-    if (core.isDemo || platform == null || busy || phase == UpdatePhase.checking) return;
-    enabled = await core.updatesEnabled();
-    if (!enabled) {
-      if (!quiet) _set(UpdatePhase.failed, msg: 'Esta versão não tem chave de atualização configurada.');
-      return;
-    }
+    if (core.isDemo || platform == null || busy || _checking) return;
+    _checking = true;
     // A quiet check never hides an offer or a pending Android install behind a spinner.
     final before = phase;
     if (!quiet || before == UpdatePhase.idle || before == UpdatePhase.upToDate) _set(UpdatePhase.checking);
     try {
+      enabled = await core.updatesEnabled();
+      if (!enabled) {
+        _set(quiet ? before : UpdatePhase.failed, msg: quiet ? message : 'Esta versão não tem chave de atualização configurada.');
+        return;
+      }
       final found = await core.checkUpdate(currentVersion: appVersion, platform: platform);
       lastChecked = DateTime.now();
       if (found?.version != offer?.version) _verified = null;
@@ -186,6 +220,11 @@ class Updater extends ChangeNotifier {
         _set(before, msg: message);
       } else {
         _set(UpdatePhase.available);
+        if (automatic && supportsAutomatic && _autoAttempt != found.version) {
+          _autoAttempt = found.version;
+          if (!Platform.isAndroid) await _attemptFile(await _dir()).writeAsString(found.version);
+          await install(prepareOnly: Platform.isAndroid, automaticRun: true);
+        }
       }
     } catch (e) {
       // A quiet check that fails (offline, rate limit) keeps what was shown before.
@@ -194,6 +233,8 @@ class Updater extends ChangeNotifier {
       } else {
         _set(UpdatePhase.failed, msg: friendly(e));
       }
+    } finally {
+      _checking = false;
     }
   }
 
@@ -203,7 +244,8 @@ class Updater extends ChangeNotifier {
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
-  Future<void> install() async {
+  Future<void> install({bool prepareOnly = false, bool automaticRun = false}) async {
+    if (busy) return;
     final info = offer;
     final platform = updatePlatform();
     if (info == null || platform == null) return;
@@ -216,15 +258,28 @@ class Updater extends ChangeNotifier {
     try {
       final dir = Platform.isAndroid ? await getTemporaryDirectory() : await _dir();
       final file = File('${dir.path}${Platform.pathSeparator}${info.assetName}');
-      if (_verified?.path != file.path || !await file.exists()) {
-        await _download(Uri.parse(url), file, info.assetSize);
+      Future<void> verify() => core.verifyUpdate(info, currentVersion: appVersion, platform: platform, path: file.path);
+      var alreadyVerified = false;
+      if (await file.exists()) {
+        _set(UpdatePhase.verifying);
+        try {
+          await verify();
+          alreadyVerified = true;
+        } on Exception {
+          _verified = null;
+          await file.delete();
+        }
       }
-
-      _set(UpdatePhase.verifying);
-      // Signature, newer version, platform and SHA-256 of the file, all re-checked in Rust (also when the
-      // verified file is reused: it could have been changed on disk in between).
-      await core.verifyUpdate(info, currentVersion: appVersion, platform: platform, path: file.path);
+      if (!alreadyVerified) {
+        await _download(Uri.parse(url), file, info.assetSize);
+        _set(UpdatePhase.verifying);
+        await verify();
+      }
       _verified = file;
+      if (prepareOnly || (automaticRun && !automatic)) {
+        _set(UpdatePhase.available, msg: 'Atualização verificada e pronta a instalar.');
+        return;
+      }
 
       _set(UpdatePhase.installing);
       if (Platform.isAndroid) {
@@ -239,11 +294,15 @@ class Updater extends ChangeNotifier {
           }
           rethrow;
         }
-        _set(UpdatePhase.waitingInstaller, msg: 'Confirme a instalação no ecrã do Android. O Vigil reabre na nova versão.');
+        _set(UpdatePhase.waitingInstaller, msg: 'Confirme a atualização no Android. Os dados e emparelhamentos são preservados.');
         return;
       }
       // Desktop: the window closes and the new version opens by itself; let the "a reiniciar" state show first.
       await Future<void>.delayed(const Duration(milliseconds: 1200));
+      if (automaticRun && !automatic) {
+        _set(UpdatePhase.available, msg: 'Atualização verificada e pronta a instalar.');
+        return;
+      }
       await _installDesktop(file, info.version);
     } catch (e) {
       _set(UpdatePhase.failed, msg: friendly(e));
@@ -305,7 +364,14 @@ class Updater extends ChangeNotifier {
       pid: pid,
       version: version,
     );
-    await Process.start(script.command, script.args, mode: ProcessStartMode.detached);
+    final pending = File('${dir.path}${Platform.pathSeparator}pending-version');
+    await pending.writeAsString(version);
+    try {
+      await Process.start(script.command, script.args, workingDirectory: dir.path, mode: ProcessStartMode.detached);
+    } catch (_) {
+      await pending.delete();
+      rethrow;
+    }
     exit(0);
   }
 
@@ -319,7 +385,7 @@ class Updater extends ChangeNotifier {
     final dir = await _dir();
     final target = installTarget();
     final script = await writeRollbackScript(dir: dir, target: target.path, executable: target.executable, pid: pid);
-    await Process.start(script.command, script.args, mode: ProcessStartMode.detached);
+    await Process.start(script.command, script.args, workingDirectory: dir.path, mode: ProcessStartMode.detached);
     exit(0);
   }
 }

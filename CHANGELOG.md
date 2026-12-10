@@ -15,6 +15,12 @@ Vigil is in the **0.x** phase (pre-1.0) and in development: nothing has been rel
 
 The pairing protocol has its own version (`v` in the QR code), shared with [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server). A change to the protocol is made in both repositories together and noted here.
 
+## 0.2.0
+
+- Verify the private connection separately from telemetry and hide server data when the verification fails.
+- Show the latest deployment and restart status for projects reported by Keel 0.9.2.
+- Add optional automatic app updates, Android package-installer feedback and Windows recovery when the new build fails to start.
+
 ## 0.1.0 · unreleased
 
 **The foundations: a shared security core, the pairing protocol v1 and the documentation**

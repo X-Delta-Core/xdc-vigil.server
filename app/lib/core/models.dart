@@ -108,7 +108,7 @@ class Usage {
 }
 
 typedef MetricPoint = ({DateTime at, double cpu, double memory, double disk});
-typedef SiteSummary = ({String id, String name, bool published, bool restartable});
+typedef SiteSummary = ({String id, String name, bool published, bool restartable, double? deployedAt, String? restartStatus});
 typedef ProcessSummary = ({String name, int pid, double cpu, double memory});
 
 /// `GET /api/vigil/v1/summary` (Keel shape: server, metrics, sites, alerts).
@@ -209,7 +209,9 @@ class Summary {
           for (final item in items)
             if (item is Map && item['name'] is String)
               (id: _str(item['id']), name: item['name'] as String, published: item['published'] == true,
-               restartable: item['restartable'] == true),
+               restartable: item['restartable'] == true,
+               deployedAt: item['deployed_at'] is num ? _num(item['deployed_at']) : null,
+               restartStatus: item['restart_status'] as String?),
       ],
       hardware: Hardware.parse(server['hardware']),
     );

@@ -129,6 +129,49 @@ class AppState extends ChangeNotifier {
   /// When the last round of summaries finished (shown as "Atualizado às ...").
   DateTime? lastRefresh;
   bool refreshing = false;
+  bool _probing = false;
+
+  /// Verify the signed private route between telemetry refreshes.
+  Future<void> poll() async {
+    if (_probing || refreshing || servers.isEmpty) return;
+    _probing = true;
+    final revision = _visibilityRevision;
+    var changed = false;
+    var needsRefresh = false;
+    var hasProof = false;
+    try {
+      await Future.wait([
+        for (final s in servers)
+          core.tunnelStatus(s).timeout(const Duration(seconds: 6)).then((_) {
+            if (revision != _visibilityRevision || !servers.contains(s)) return;
+            hasProof = true;
+            needsRefresh |= !canView(s) || (summaries[s.id]?.sites.any(
+              (site) => site.restartStatus == 'queued' || site.restartStatus == 'running',
+            ) ?? false);
+          }).catchError((Object error) {
+            if (revision != _visibilityRevision || !servers.contains(s)) return;
+            changed |= summaries.remove(s.id) != null || !errors.containsKey(s.id);
+            errors[s.id] = error.toString();
+            if (error is TimeoutException || error is VigilException && error.unreachable) {
+              changed |= unreachable.add(s.id);
+            } else {
+              changed |= unreachable.remove(s.id);
+            }
+          }),
+      ]);
+      if (revision != _visibilityRevision) return;
+      if (changed) {
+        notifyListeners();
+        await _updateDesktop();
+      }
+      if (hasProof && (needsRefresh || lastRefresh == null ||
+          DateTime.now().difference(lastRefresh!) >= const Duration(seconds: 24))) {
+        await refresh();
+      }
+    } finally {
+      _probing = false;
+    }
+  }
 
   Future<void> refresh() async {
     if (refreshing) return;
@@ -148,7 +191,7 @@ class AppState extends ChangeNotifier {
     var hardwareChanged = false;
     await Future.wait([
       for (final s in servers)
-        core.summary(s).timeout(const Duration(seconds: 6)).then((v) {
+        core.summary(s).timeout(const Duration(seconds: 20)).then((v) {
           if (revision != _visibilityRevision || !servers.contains(s)) return;
           summaries[s.id] = v;
           errors.remove(s.id);
@@ -162,7 +205,7 @@ class AppState extends ChangeNotifier {
           if (revision != _visibilityRevision || !servers.contains(s)) return;
           errors[s.id] = e.toString();
           summaries.remove(s.id);
-          if (e is TimeoutException || (e is VigilException && e.unreachable)) {
+          if (e is VigilException && e.unreachable) {
             unreachable.add(s.id);
           } else {
             unreachable.remove(s.id);
@@ -171,6 +214,10 @@ class AppState extends ChangeNotifier {
     ]);
     notifyListeners();
     if (hardwareChanged) await core.saveServers(servers);
+    await _updateDesktop();
+  }
+
+  Future<void> _updateDesktop() async {
     if (!isPhone && !core.isDemo) {
       await NativeBridge.update([for (final s in visibleServers) (name: s.name, health: healthOf(s), kind: s.kind)], fleetSentence());
     }
