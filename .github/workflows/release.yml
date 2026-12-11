@@ -123,6 +123,9 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
+          # Same as flutter.yml (its Windows job passes): the SDK comes from the cache instead of a fresh download,
+          # which failed with exit code 127 in the setup step of this job.
+          cache: true
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
       - run: flutter pub get
