@@ -306,7 +306,8 @@ pub fn release_download_prefix() -> String {
 pub struct LatestRelease {
     pub tag: String,
     pub manifest_url: String,
-    pub signature_url: String,
+    /// `None` for an unsigned prototype: it can be announced, never installed by the app.
+    pub signature_url: Option<String>,
     /// `name -> browser_download_url` for every asset.
     pub assets: Vec<(String, String)>,
 }
@@ -328,14 +329,30 @@ impl LatestRelease {
         let find = |n: &str| assets.iter().find(|(name, _)| name == n).map(|(_, u)| u.clone());
         Ok(LatestRelease {
             manifest_url: find(MANIFEST_NAME).ok_or(Error::Update("release is not signed"))?,
-            signature_url: find(SIGNATURE_NAME).ok_or(Error::Update("release is not signed"))?,
+            signature_url: find(SIGNATURE_NAME),
             tag,
             assets,
         })
     }
 
+    /// `v0.2.17-proto.17` / `v0.2.0` -> `0.2.17` / `0.2.0` (what an unsigned release announces; never trusted to install).
+    pub fn tag_version(&self) -> Option<String> {
+        let v = self.tag.strip_prefix('v').unwrap_or(&self.tag).split('-').next()?;
+        parse_version(v).ok().map(|_| v.to_owned())
+    }
+
     pub fn url_for(&self, name: &str) -> Option<&str> {
         self.assets.iter().find(|(n, _)| n == name).map(|(_, u)| u.as_str())
+    }
+}
+
+/// The file a person downloads by hand for an unsigned release (the stable names the release workflow publishes).
+pub fn manual_asset_name(platform: Platform) -> Option<&'static str> {
+    match platform {
+        Platform::WindowsX64 => Some("Vigil-Setup-x64.exe"),
+        Platform::MacosUniversal => Some("Vigil-macOS.dmg"),
+        Platform::Android => Some("vigil-android.apk"),
+        Platform::LinuxX64 | Platform::Ios => None,
     }
 }
 
@@ -388,8 +405,10 @@ pub mod net {
         let api = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
         let release = LatestRelease::parse(&get(&c, &api, "application/vnd.github+json", 1024 * 1024)?)?;
         let manifest = get(&c, &release.manifest_url, "application/octet-stream", MAX_MANIFEST)?;
-        let sig = get(&c, &release.signature_url, "application/octet-stream", 1024)?;
-        let sig = String::from_utf8(sig).map_err(|_| Error::Update("bad release signature"))?;
+        let sig = match &release.signature_url {
+            Some(url) => String::from_utf8(get(&c, url, "application/octet-stream", 1024)?).map_err(|_| Error::Update("bad release signature"))?,
+            None => String::new(),
+        };
         Ok((release, manifest, sig))
     }
 }
@@ -571,8 +590,18 @@ mod tests {
         assert!(r.url_for("vigil-windows-x64.zip").is_some());
         // Assets hosted anywhere but this repository's releases are dropped.
         assert!(r.url_for("vigil-android.apk").is_none());
-        let unsigned = serde_json::json!({"tag_name": "v0.2.0", "assets": [{"name": "vigil-windows-x64.zip", "browser_download_url": format!("{base}v0.2.0/vigil-windows-x64.zip")}]});
-        assert_eq!(LatestRelease::parse(&serde_json::to_vec(&unsigned).unwrap()).unwrap_err(), Error::Update("release is not signed"));
+        assert!(r.signature_url.is_some());
+        assert_eq!(r.tag_version().as_deref(), Some("0.2.0"));
+        // No manifest at all: nothing to announce.
+        let bare = serde_json::json!({"tag_name": "v0.2.0", "assets": [{"name": "vigil-windows-x64.zip", "browser_download_url": format!("{base}v0.2.0/vigil-windows-x64.zip")}]});
+        assert_eq!(LatestRelease::parse(&serde_json::to_vec(&bare).unwrap()).unwrap_err(), Error::Update("release is not signed"));
+        // An unsigned prototype (manifest, no .sig) is announced by its tag, and carries no signature.
+        let proto = serde_json::json!({"tag_name": "v0.2.17-proto.17", "assets": [{"name": MANIFEST_NAME, "browser_download_url": format!("{base}v0.2.17-proto.17/{MANIFEST_NAME}")}]});
+        let p = LatestRelease::parse(&serde_json::to_vec(&proto).unwrap()).unwrap();
+        assert!(p.signature_url.is_none());
+        assert_eq!(p.tag_version().as_deref(), Some("0.2.17"));
+        assert_eq!(manual_asset_name(Platform::Android), Some("vigil-android.apk"));
+        assert_eq!(manual_asset_name(Platform::Ios), None);
     }
 
     #[test]

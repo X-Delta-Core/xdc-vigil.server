@@ -690,9 +690,22 @@ class _Island extends StatelessWidget {
               Expanded(flex: 3, child: GlassButton(label: 'Atualizar', icon: Icons.refresh_rounded, compact: true, busy: state.refreshing, onTap: onRefresh)),
             ]),
             const SizedBox(height: 8),
-            Text(
-              state.alertsPaused ? 'Alertas em pausa na cápsula até ${TimeOfDay.fromDateTime(state.alertsPausedUntil!).format(context)} · o Keel continua a registar' : 'Clique para abrir · clique direito para Definições',
-              style: const TextStyle(fontSize: 11.5, color: NotchColors.dim),
+            ListenableBuilder(
+              listenable: state.updater,
+              builder: (context, _) {
+                final offer = state.updater.offer;
+                final update = offer != null;
+                return Text(
+                  update
+                      ? 'Vigil ${offer.version} disponível${offer.signed ? '' : ' (sem assinatura)'} · Definições › Atualizações'
+                      : state.alertsPaused
+                          ? 'Alertas em pausa na cápsula até ${TimeOfDay.fromDateTime(state.alertsPausedUntil!).format(context)} · o Keel continua a registar'
+                          : 'Clique para abrir · clique direito para Definições',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: update ? VigilColors.gold : NotchColors.dim, fontWeight: update ? FontWeight.w700 : FontWeight.w400),
+                );
+              },
             ),
           ]),
         ),

@@ -166,6 +166,7 @@ class RustCore implements VigilCore {
           storeUrl: c.storeUrl,
           manifest: c.manifest,
           signature: c.signature,
+          signed: c.signed,
         );
       });
 

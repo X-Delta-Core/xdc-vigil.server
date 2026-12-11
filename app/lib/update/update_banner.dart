@@ -12,7 +12,10 @@ String _mb(int bytes) => (bytes / 1e6).toStringAsFixed(1).replaceAll('.', ',');
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// iOS, a sandboxed macOS build or a release without a file for this platform: the store or the release page.
-bool _storeOnly(Updater u) => !canSelfInstall() || u.offer?.downloadUrl == null;
+bool _storeOnly(Updater u) => !canSelfInstall() || u.offer?.downloadUrl == null || u.offer?.signed == false;
+
+/// A prototype published without a release signature: announced, downloaded by hand, never installed by the app.
+bool _unsigned(Updater u) => u.offer?.signed == false;
 
 /// What the main button does now, or null when there is nothing to press.
 ({String label, IconData icon, VoidCallback action})? _primary(Updater u) {
@@ -90,6 +93,7 @@ String _statusLine(Updater u) {
     UpdatePhase.needsPermission || UpdatePhase.waitingInstaller => u.message ?? '',
     UpdatePhase.failed => u.message ?? 'A atualização falhou.',
     _ when u.updateReady => 'Atualização verificada e pronta a instalar.',
+    _ when _unsigned(u) => 'Protótipo sem assinatura: transfira e instale à mão (a app não o instala sozinha).',
     _ => _storeOnly(u)
         ? (Platform.isIOS ? 'Disponível na App Store / TestFlight.' : 'Transfira a nova versão na página de versões.')
         : 'Nova versão disponível · ${offer != null && offer.assetSize > 0 ? '${_mb(offer.assetSize)} MB · ' : ''}assinada pela X Delta Core',
@@ -293,6 +297,7 @@ class _UpdatePanelState extends State<UpdatePanel> {
               'Tem a versão mais recente${u.lastChecked == null ? '' : ' · verificado às ${_hm(u.lastChecked!)}'}.'),
           UpdatePhase.failed => _Line(Icons.error_outline_rounded, VigilColors.critical, u.message ?? 'Não foi possível verificar.'),
           UpdatePhase.checking => const _Line(Icons.travel_explore_rounded, VigilColors.muted, 'A procurar uma versão nova assinada…'),
+          _ when u.lastError != null => _Line(Icons.cloud_off_rounded, VigilColors.warn, 'A última verificação não correu: ${u.lastError}'),
           _ => _Line(Icons.schedule_rounded, VigilColors.muted,
               u.lastChecked == null ? 'O Vigil procura atualizações ao abrir e a cada 6 horas.' : 'Última verificação às ${_hm(u.lastChecked!)}.'),
         },
@@ -329,7 +334,10 @@ class _UpdatePanelState extends State<UpdatePanel> {
         _Line(Icons.admin_panel_settings_outlined, VigilColors.warn, u.message ?? '')
       else
         Text(
-          _storeOnly(u)
+          _unsigned(u)
+              ? 'Esta versão foi publicada sem assinatura da X Delta Core, por isso o Vigil não a instala sozinho. '
+                  'Transfira o ficheiro, instale-o por cima e os seus dados e emparelhamentos mantêm-se.'
+              : _storeOnly(u)
               ? (Platform.isIOS ? 'Disponível na App Store / TestFlight.' : 'Transfira a nova versão na página de versões.')
               : Platform.isAndroid
                   ? 'O Vigil transfere e verifica a versão; o Android pede-lhe confirmação para instalar.'

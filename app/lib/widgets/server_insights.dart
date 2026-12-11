@@ -510,7 +510,7 @@ class SystemPane extends StatelessWidget {
         listenable: updater,
         builder: (context, _) {
           final (icon, title, text, colour) = switch (updater.phase) {
-            UpdatePhase.available => (Icons.system_update_alt_rounded, 'Nova versão ${updater.offer?.version ?? ''}', 'Assinatura verificada com a chave da X Delta Core. Instale em Definições › Atualizações.', t.accent),
+            UpdatePhase.available => (Icons.system_update_alt_rounded, 'Nova versão ${updater.offer?.version ?? ''}', updater.offer?.signed == false ? 'Protótipo sem assinatura: transfira em Definições › Atualizações e instale à mão.' : 'Assinatura verificada com a chave da X Delta Core. Instale em Definições › Atualizações.', t.accent),
             UpdatePhase.upToDate => (Icons.verified_rounded, 'Vigil $appVersion está atualizado', 'Última verificação assinada ${updater.lastChecked == null ? 'agora' : 'às ${TimeOfDay.fromDateTime(updater.lastChecked!).format(context)}'}.', t.ok),
             UpdatePhase.failed => (Icons.error_outline_rounded, 'Verificação falhou', updater.message ?? 'Tente de novo mais tarde.', t.crit),
             _ => (Icons.verified_outlined, 'Vigil $appVersion', updater.enabled ? 'Atualizações assinadas ativas; ainda sem resultado de verificação.' : 'Esta versão não verifica atualizações (sem chave de lançamento ou modo demonstração).', t.muted),

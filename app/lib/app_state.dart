@@ -56,7 +56,7 @@ class AppState extends ChangeNotifier {
     final store = SecureStore();
     try {
       if (isPhone) {
-        final link = PhoneLink(core: core, store: store, servers: () => servers);
+        final link = PhoneLink(core: core, store: store, servers: () => servers, deviceName: phoneName(), platform: platformName);
         await link.load();
         link.addListener(notifyListeners);
         phoneLink = link;
@@ -87,6 +87,13 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       // Optional feature.
     }
+  }
+
+  /// This phone's name as shown on the computer: the device's host name when it has a real one, else the platform.
+  static String phoneName() {
+    final raw = Platform.localHostname.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').trim();
+    final name = (raw.isEmpty || raw.toLowerCase() == 'localhost') ? platformName : raw;
+    return name.length > 64 ? name.substring(0, 64) : name;
   }
 
   /// This computer's name as shown on the phone.

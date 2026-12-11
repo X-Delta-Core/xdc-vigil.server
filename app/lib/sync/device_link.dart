@@ -30,6 +30,33 @@ const int linkPort = 47390;
 
 String _serverKey(PairedServer s) => '${s.id}|${s.url}';
 
+/// Short stable id of a link code (the code itself holds the secret and is never shown or logged).
+String linkCodeId(String code) {
+  var h = 0xcbf29ce484222325;
+  for (final unit in code.codeUnits) {
+    h = ((h ^ unit) * 0x100000001b3) & 0x7fffffffffffffff;
+  }
+  return h.toRadixString(16).padLeft(15, '0');
+}
+
+/// A phone linked to this computer, as far as the computer knows it: what the phone told it when it synced,
+/// and what the computer saw (when and from which address). No location is ever read: [address] is the phone's
+/// private network (Tailscale or LAN) address.
+class LinkedPhone {
+  const LinkedPhone({required this.id, required this.name, required this.platform, required this.address, required this.linkedAt, required this.lastSeen, required this.servers});
+  final String id;
+
+  /// Null for a phone older than this feature (it does not send a name).
+  final String? name;
+  final String? platform;
+  final String? address;
+  final DateTime? linkedAt;
+  final DateTime? lastSeen;
+
+  /// Servers this phone delivered that are still on this computer.
+  final int servers;
+}
+
 // ---- Computer side --------------------------------------------------------------------------------------
 
 /// Computer: permanent listener for linked phones. Every code it has shown stays valid (a phone keeps the code
@@ -66,6 +93,7 @@ class LinkReceiver extends ChangeNotifier {
   static const _logKey = 'xdc.vigil.link.log.v1';
   static const _receivedKey = 'xdc.vigil.link.received.v1';
   static const _usedKey = 'xdc.vigil.link.used.v1';
+  static const _phonesKey = 'xdc.vigil.link.phones.v1';
 
   /// Most codes kept that a phone has used (one per linked phone); unused codes beyond [maxCodes] are dropped first.
   static const maxUsedCodes = 32;
@@ -89,6 +117,71 @@ class LinkReceiver extends ChangeNotifier {
 
   /// Phones linked to this computer (codes that a phone has used).
   int get linkedPhones => _codes.where(_used.contains).length;
+
+  /// True once a phone has used [code]: it belongs to that phone, so the next phone needs a fresh one.
+  bool isUsed(String code) => _used.contains(code);
+
+  /// What each used code's phone told us: code id -> {name, platform, address, linked, seen} (all optional).
+  final Map<String, Map<String, dynamic>> _meta = {};
+
+  /// The linked phones, most recently seen first.
+  List<LinkedPhone> get phones {
+    final list = <LinkedPhone>[];
+    for (final code in _codes) {
+      if (!_used.contains(code)) continue;
+      final id = linkCodeId(code);
+      final m = _meta[id] ?? const <String, dynamic>{};
+      DateTime? at(Object? ms) => ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+      final mine = _received[code]?.where((k) => servers().any((s) => _serverKey(s) == k)).length ?? 0;
+      list.add(LinkedPhone(
+        id: id,
+        name: m['name'] as String?,
+        platform: m['platform'] as String?,
+        address: m['address'] as String?,
+        linkedAt: at(m['linked']),
+        lastSeen: at(m['seen']),
+        servers: mine,
+      ));
+    }
+    list.sort((a, b) => (b.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(a.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0)));
+    return list;
+  }
+
+  String? _clean(Object? v, int max) {
+    if (v is! String) return null;
+    final t = v.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').trim();
+    return t.isEmpty ? null : (t.length > max ? t.substring(0, max) : t);
+  }
+
+  /// Remembers what we know of the phone behind [code] (name and platform when it sent them, the address it came from).
+  Future<void> _remember(String code, {Object? device, String? address}) async {
+    final id = linkCodeId(code);
+    final m = _meta.putIfAbsent(id, () => {'linked': DateTime.now().millisecondsSinceEpoch});
+    m['seen'] = DateTime.now().millisecondsSinceEpoch;
+    if (address != null) m['address'] = address;
+    if (device is Map<String, dynamic>) {
+      final name = _clean(device['name'], 64);
+      final platform = _clean(device['platform'], 24);
+      if (name != null) m['name'] = name;
+      if (platform != null) m['platform'] = platform;
+    }
+    await store.writeText(_phonesKey, jsonEncode(_meta));
+  }
+
+  /// Unlinks one phone: its code stops working, so it can no longer deliver, sync or remove servers here. The servers
+  /// it already delivered stay on this computer (remove them from the list if they are not wanted).
+  Future<void> forgetPhone(String id) async {
+    final code = _codes.where((c) => linkCodeId(c) == id).firstOrNull;
+    if (code == null) return;
+    _codes = _codes.where((c) => c != code).toList();
+    _used.remove(code);
+    _received.remove(code);
+    _meta.remove(id);
+    await _saveCodes();
+    await _saveReceived();
+    await store.writeText(_phonesKey, jsonEncode(_meta));
+    notifyListeners();
+  }
 
   Future<void> _saveCodes() async {
     await store.writeText(_codesKey, jsonEncode(_codes));
@@ -123,6 +216,10 @@ class LinkReceiver extends ChangeNotifier {
         } else if (v is Map<String, dynamic>) {
           v.forEach((code, keys) => _received[code] = {for (final k in keys as List<dynamic>) k as String});
         }
+      }
+      final phonesRaw = await store.readText(_phonesKey);
+      if (phonesRaw != null) {
+        (jsonDecode(phonesRaw) as Map<String, dynamic>).forEach((id, m) => _meta[id] = Map<String, dynamic>.from(m as Map));
       }
       final logRaw = await store.readText(_logKey);
       if (logRaw != null) {
@@ -198,7 +295,7 @@ class LinkReceiver extends ChangeNotifier {
   /// servers that arrived from a phone (never to one paired here with a Keel code); this computer then revokes
   /// its own access in Keel and forgets the server. The reply, sealed for the same code, lists every server this
   /// computer holds, so the phone shows what is really here. Null when nothing opens it.
-  Future<Uint8List?> _sync(Uint8List data) async {
+  Future<Uint8List?> _sync(Uint8List data, [String? peer]) async {
     for (final code in _codes.reversed) {
       Map<String, dynamic> request;
       try {
@@ -211,6 +308,8 @@ class LinkReceiver extends ChangeNotifier {
       // Old requests are not replayed (removals are idempotent anyway, but a stale list is not trusted).
       if (request['v'] != 1 || age == null || age.abs() > 600) return null;
       await _markUsed(code);
+      await _remember(code, device: request['device'], address: peer);
+      notifyListeners();
       var changed = false;
       for (final r in (request['remove'] as List<dynamic>? ?? const []).take(64)) {
         final m = r as Map<String, dynamic>;
@@ -245,7 +344,9 @@ class LinkReceiver extends ChangeNotifier {
     await store.deleteText(_usedKey);
     // What phones delivered stays here, but no phone can remove it any more.
     _received.clear();
+    _meta.clear();
     await store.deleteText(_receivedKey);
+    await store.deleteText(_phonesKey);
     notifyListeners();
   }
 
@@ -277,7 +378,7 @@ class LinkReceiver extends ChangeNotifier {
       }
       final data = builder.takeBytes();
       if (req.uri.path == linkPath) {
-        final reply = await _sync(data);
+        final reply = await _sync(data, peer.address);
         if (reply == null) {
           _failures++;
           req.response.statusCode = HttpStatus.badRequest;
@@ -295,6 +396,7 @@ class LinkReceiver extends ChangeNotifier {
           _received.putIfAbsent(code, () => {}).addAll(servers.map(_serverKey));
           await _saveReceived();
           await _markUsed(code);
+          await _remember(code, address: peer.address);
           log = [(at: DateTime.now(), count: servers.length), ...log.take(19)];
           await store.writeText(_logKey, jsonEncode([for (final e in log) {'at': e.at.millisecondsSinceEpoch, 'count': e.count}]));
           notifyListeners();
@@ -415,11 +517,15 @@ class LinkedComputer {
 
 /// Phone: the computers linked to it, kept in step with its servers automatically.
 class PhoneLink extends ChangeNotifier {
-  PhoneLink({required this.core, required this.store, required this.servers});
+  PhoneLink({required this.core, required this.store, required this.servers, this.deviceName, this.platform});
 
   final VigilCore core;
   final SecureStore store;
   final List<PairedServer> Function() servers;
+
+  /// Sent to the computer with each sync, so its list of linked phones can say which phone is which.
+  final String? deviceName;
+  final String? platform;
 
   static const _key = 'xdc.vigil.link.computers.v1';
 
@@ -502,7 +608,12 @@ class PhoneLink extends ChangeNotifier {
         if (k.contains('|')) {'id': k.substring(0, k.indexOf('|')), 'url': k.substring(k.indexOf('|') + 1)},
     ];
     try {
-      final request = jsonEncode({'v': 1, 't': DateTime.now().millisecondsSinceEpoch ~/ 1000, 'remove': remove});
+      final request = jsonEncode({
+        'v': 1,
+        't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'remove': remove,
+        if (deviceName != null) 'device': {'name': deviceName, if (platform != null) 'platform': platform},
+      });
       final answer = await postLink(host, await core.sealLinkMessage(c.code, request, reply: false));
       final reply = jsonDecode(await core.openLinkMessage(c.code, answer, reply: true)) as Map<String, dynamic>;
       c.has = {

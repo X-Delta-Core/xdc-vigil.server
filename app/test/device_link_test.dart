@@ -296,4 +296,39 @@ void main() {
     expect(core.delegations, 0);
     expect(phone.summaryOf(c), contains('ainda não visto'));
   });
+
+  test('several phones: each is listed with its name and address, and one can be removed', () async {
+    final core = _FakeCore();
+    final pc = _Computer(core);
+    final codeA = await pc.start();
+    final a = PhoneLink(core: core, store: _MemoryStore(), servers: () => [_server('web-01')], deviceName: 'Pixel da Ana', platform: 'Android');
+    await a.link(codeA);
+    expect(pc.receiver.isUsed(codeA), isTrue);
+
+    // The second phone needs its own code (the first one now belongs to the first phone).
+    final codeB = await pc.receiver.newCode();
+    expect(codeB, isNot(codeA));
+    final b = PhoneLink(core: core, store: _MemoryStore(), servers: () => [_server('db-01')], deviceName: 'iPhone do Rui', platform: 'iPhone');
+    await b.link(codeB);
+
+    final phones = pc.receiver.phones;
+    expect(pc.receiver.linkedPhones, 2);
+    expect(phones.map((p) => p.name), unorderedEquals(['Pixel da Ana', 'iPhone do Rui']));
+    final pixel = phones.firstWhere((p) => p.name == 'Pixel da Ana');
+    expect(pixel.platform, 'Android');
+    expect(pixel.address, '127.0.0.1');
+    expect(pixel.servers, 1);
+    expect(pixel.lastSeen, isNotNull);
+    // The id is not the code (the code holds the secret).
+    expect(codeA, isNot(contains(pixel.id)));
+
+    await pc.receiver.forgetPhone(pixel.id);
+    expect(pc.receiver.phones.map((p) => p.name), ['iPhone do Rui']);
+    // Servers it already delivered stay; the removed phone can no longer sync, the other still can.
+    expect(pc.ids, containsAll(['web-01', 'db-01']));
+    await a.sync();
+    expect(pc.receiver.phones.map((p) => p.name), ['iPhone do Rui'], reason: 'the removed phone is not accepted again');
+    await b.sync();
+    expect(pc.receiver.phones.single.name, 'iPhone do Rui');
+  });
 }

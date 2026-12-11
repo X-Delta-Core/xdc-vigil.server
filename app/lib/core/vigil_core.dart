@@ -69,7 +69,12 @@ class UpdateInfo {
     required this.storeUrl,
     required this.manifest,
     required this.signature,
+    this.signed = true,
   });
+
+  /// False: a prototype published without a release signature. It is announced and downloaded by hand; the app
+  /// never installs it by itself.
+  final bool signed;
   final String version;
   final String? assetName;
   final int assetSize;

@@ -250,6 +250,9 @@ pub struct UpdateCheck {
     /// Raw signed manifest and its signature, handed back unchanged to `update_verify_download`.
     pub manifest: Vec<u8>,
     pub signature: String,
+    /// False for a prototype published without a release signature: it is announced and can be downloaded by
+    /// hand, but the app never installs it by itself (nothing to verify it against).
+    pub signed: bool,
 }
 
 /// True when this build pins at least one release key (otherwise every update is refused).
@@ -271,7 +274,32 @@ pub fn update_check(current_version: String, platform: String) -> Result<UpdateC
         store_url: None,
         manifest: Vec::new(),
         signature: String::new(),
+        signed: true,
     };
+    if signature.is_empty() {
+        // Unsigned prototype: announce it from its tag, offer the file for this platform to download by hand.
+        let Some(version) = release.tag_version() else { return Ok(none(current_version)) };
+        if !up::is_newer(&version, &current_version)? {
+            return Ok(none(current_version));
+        }
+        let name = up::manual_asset_name(platform);
+        let download_url = name.and_then(|n| release.url_for(n)).map(str::to_owned);
+        let asset_size = serde_json::from_slice::<up::Manifest>(&manifest)
+            .ok()
+            .and_then(|m| name.and_then(|n| m.assets.iter().find(|a| a.name == n).map(|a| a.size)))
+            .unwrap_or(0);
+        return Ok(UpdateCheck {
+            available: true,
+            version,
+            asset_name: name.filter(|_| download_url.is_some()).map(str::to_owned),
+            asset_size,
+            download_url,
+            store_url: None,
+            manifest: Vec::new(),
+            signature: String::new(),
+            signed: false,
+        });
+    }
     match up::evaluate(&manifest, &signature, &up::trusted_keys(), &current_version, platform)? {
         None => Ok(none(current_version)),
         Some((m, asset)) => {
@@ -285,6 +313,7 @@ pub fn update_check(current_version: String, platform: String) -> Result<UpdateC
                 store_url: offer.store_url,
                 manifest,
                 signature,
+                signed: true,
             })
         }
     }

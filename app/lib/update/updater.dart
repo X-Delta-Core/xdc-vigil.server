@@ -68,6 +68,9 @@ class Updater extends ChangeNotifier {
   /// When the last check finished.
   DateTime? lastChecked;
 
+  /// Why the last check failed (null after a good one). Quiet checks never show a failure on their own.
+  String? lastError;
+
   /// The version this copy replaced, when it started for the first time after an update (shown once).
   String? updatedFrom;
   String? installationNotice;
@@ -212,6 +215,7 @@ class Updater extends ChangeNotifier {
       }
       final found = await core.checkUpdate(currentVersion: appVersion, platform: platform);
       lastChecked = DateTime.now();
+      lastError = null;
       if (found?.version != offer?.version) _verified = null;
       offer = found;
       if (found == null) {
@@ -227,7 +231,8 @@ class Updater extends ChangeNotifier {
         }
       }
     } catch (e) {
-      // A quiet check that fails (offline, rate limit) keeps what was shown before.
+      // A quiet check that fails (offline, rate limit) keeps what was shown before, but the reason is not lost.
+      lastError = friendly(e);
       if (quiet) {
         _set(before == UpdatePhase.checking ? UpdatePhase.idle : before, msg: message);
       } else {
@@ -240,7 +245,9 @@ class Updater extends ChangeNotifier {
 
   /// iOS: the App Store or TestFlight installs updates; Vigil only links to them.
   Future<void> openStore() async {
-    final url = (Platform.isIOS ? offer?.storeUrl : null) ?? releasesPage;
+    // An unsigned prototype opens its own file for this platform (the browser downloads it); otherwise the release page.
+    final o = offer;
+    final url = (Platform.isIOS ? o?.storeUrl : null) ?? ((o != null && !o.signed) ? o.downloadUrl : null) ?? releasesPage;
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
@@ -249,7 +256,7 @@ class Updater extends ChangeNotifier {
     final info = offer;
     final platform = updatePlatform();
     if (info == null || platform == null) return;
-    if (!canSelfInstall() || info.downloadUrl == null || info.assetName == null) return openStore();
+    if (!info.signed || !canSelfInstall() || info.downloadUrl == null || info.assetName == null) return openStore();
     final url = info.downloadUrl!;
     if (!url.startsWith(releaseDownloadPrefix)) {
       _set(UpdatePhase.failed, msg: 'Endereço de transferência inesperado.');
