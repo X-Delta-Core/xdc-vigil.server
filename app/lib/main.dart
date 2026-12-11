@@ -105,7 +105,10 @@ class _VigilAppState extends State<VigilApp> with WidgetsBindingObserver {
         child: MaterialApp(
           title: 'XDC Vigil',
           debugShowCheckedModeBanner: false,
-          theme: vigilTheme(),
+          // Liquid Glass in light and dark: follows the system setting.
+          theme: vigilTheme(Brightness.light),
+          darkTheme: vigilTheme(),
+          themeMode: ThemeMode.system,
           builder: (context, child) => Column(children: [
             if (widget.state.core.isDemo) _DemoBanner(error: widget.startupError),
             Expanded(child: widget.state.core.isDemo

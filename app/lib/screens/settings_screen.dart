@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
+import '../ui/glass.dart';
 import '../update/update_banner.dart';
 import '../widgets/ai_services.dart';
 import '../widgets/private_network.dart';
@@ -51,9 +52,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 120),
         children: [
-          const Text('Definições', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1)),
+          Semantics(header: true, child: Text('Definições', style: VigilType.largeTitle.copyWith(color: VigilTone.of(context).text))),
           const SizedBox(height: 18),
           _Section('Computadores', [
             _Row(
@@ -66,7 +67,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 final l when l.computers.isEmpty => 'Sem conta: os servidores deste telemóvel aparecem no computador sozinhos',
                 final l => l.computers.map(l.summaryOf).first,
               },
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ComputersScreen())),
+              onTap: () => Navigator.of(context).push(darkRoute<void>(const ComputersScreen())),
             ),
           ]),
           _Section('Este dispositivo', [
@@ -79,21 +80,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mono: true,
             ),
           ]),
+          _Section('Aparência', [
+            _Row(icon: Icons.brightness_6_outlined, title: 'Claro ou escuro', subtitle: 'Segue o tema do sistema; animações respeitam «reduzir movimento»'),
+          ]),
           _Section('Rede privada', [
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
               child: Text(
                 'O Keel só responde ao Vigil pela rede privada do servidor: Tailscale (recomendado), NetBird, ZeroTier, outra VPN ou a mesma rede local.',
-                style: TextStyle(fontSize: 13, color: Color(0xFFC6CCC8), height: 1.45),
+                style: TextStyle(fontSize: 13, color: Color(0xFF8A9498), height: 1.45),
               ),
             ),
             _Row(icon: Icons.vpn_lock_outlined, title: 'Abrir ou instalar o Tailscale', onTap: openTailscale),
           ]),
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 8),
-            child: Text('ATUALIZAÇÕES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
-          ),
-          UpdatePanel(updater: u),
+          const GlassOverline('Atualizações'),
+          // The signed-update panel keeps its own dark card in light mode as well (the update flow is unchanged).
+          ClipRRect(borderRadius: BorderRadius.circular(24), child: DarkScope(backdrop: false, child: Material(color: VigilColors.surface, child: UpdatePanel(updater: u)))),
           const SizedBox(height: 18),
           _Section('Serviços de IA', [const AiServices()]),
           _Section('Sobre', [
@@ -118,7 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 4),
           const Center(child: VigilMark(size: 36)),
           const SizedBox(height: 8),
-          const Center(child: Text('XDC Vigil · X Delta Core', style: TextStyle(fontSize: 12, color: VigilColors.muted))),
+          Center(child: Text('XDC Vigil · X Delta Core', style: VigilType.caption.copyWith(color: VigilTone.of(context).muted))),
         ],
       ),
     );
@@ -129,7 +131,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: VigilColors.surface,
       isScrollControlled: true,
       builder: (c) => SafeArea(
         child: SizedBox(
@@ -150,24 +151,24 @@ class _Section extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(title.toUpperCase(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
-          ),
-          Container(
-            decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: VigilColors.line)),
-            child: Column(children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: Color(0xFF12171A)),
-                children[i],
-              ],
-            ]),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final t = VigilTone.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        GlassOverline(title),
+        GlassSurface(
+          radius: 24,
+          child: Column(children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: t.track),
+              children[i],
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 /// A settings row: at least 56 dp tall, the whole row tappable when it does something.
@@ -180,29 +181,28 @@ class _Row extends StatelessWidget {
   final bool mono;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(children: [
-              Icon(icon, size: 22, color: VigilColors.gold),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(subtitle!,
-                        style: TextStyle(fontSize: 12.5, color: VigilColors.muted, fontFamily: mono ? monoFamily : null)),
-                  ],
-                ]),
-              ),
-              if (onTap != null) const Icon(Icons.chevron_right_rounded, color: VigilColors.muted),
+  Widget build(BuildContext context) {
+    final t = VigilTone.of(context);
+    final body = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Icon(icon, size: 22, color: t.accent),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: VigilType.body.copyWith(fontWeight: FontWeight.w700, color: t.text)),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
+                Text(subtitle!, style: VigilType.callout.copyWith(color: t.muted, fontFamily: mono ? monoFamily : null)),
+              ],
             ]),
           ),
-        ),
-      );
+          if (onTap != null) Icon(Icons.chevron_right_rounded, color: t.muted),
+        ]),
+      ),
+    );
+    return onTap == null ? body : Pressable(onTap: onTap, label: subtitle == null ? title : '$title, $subtitle', radius: 24, minSize: 56, child: body);
+  }
 }

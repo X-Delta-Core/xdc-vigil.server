@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../core/models.dart';
 import '../theme.dart';
+import '../ui/glass.dart';
 import 'desktop_window.dart';
 import 'fleet_drawer.dart';
 import 'notch_server_page.dart';
@@ -149,6 +150,8 @@ class _NotchShellState extends State<NotchShell> {
       _lastHealth[server.id] = now;
       final worse = before != null && now != before && now != Health.ok;
       if (worse || (before == null && now == Health.critical)) {
+        // "Pausar alertas": the capsule stays quiet (Keel keeps recording; the numbers stay on screen).
+        if (s.alertsPaused) continue;
         _messageTimer?.cancel();
         setState(() {
           _message = '${server.name} · ${reasonFor(s, server)}';
@@ -298,17 +301,46 @@ class _NotchShellState extends State<NotchShell> {
     );
   }
 
+  bool _stripFocused = false;
+
   Widget _closedStrip(AppState state) => Column(mainAxisSize: MainAxisSize.min, children: [
-        GestureDetector(
-          key: _stripKey,
-          behavior: HitTestBehavior.opaque,
-          onTap: _toggle,
-          onSecondaryTap: () => _openSheet(NotchSheetKind.settings),
-          child: _hasNotch ? _notchBar(state, width: NotchSizes.notchWidth, open: false) : _capsule(state),
+        // Keyboard: Tab reaches the capsule (the island opens), Enter or Space opens the panel, Esc closes.
+        Focus(
+          onFocusChange: (focused) {
+            setState(() => _stripFocused = focused);
+            if (focused && _view == NotchView.closed) _setView(NotchView.legend);
+          },
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent && (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
+              _toggle();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Semantics(
+            button: true,
+            focusable: true,
+            label: 'Vigil: ${state.fleetSentence()}. ${state.alertsPaused ? 'Alertas em pausa. ' : ''}Abrir o painel',
+            child: GestureDetector(
+              key: _stripKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggle,
+              onSecondaryTap: () => _openSheet(NotchSheetKind.settings),
+              child: _hasNotch ? _notchBar(state, width: NotchSizes.notchWidth, open: false) : _capsule(state),
+            ),
+          ),
         ),
         if (_view == NotchView.legend) ...[
           const SizedBox(height: 10),
-          GestureDetector(key: _legendKey, onTap: _open, child: _Legend(state: state)),
+          _Pop(
+            key: _legendKey,
+            child: _Island(
+              state: state,
+              onOpen: _open,
+              onRefresh: state.refresh,
+              onPause: () => state.alertsPaused ? state.resumeAlerts() : state.pauseAlerts(),
+            ),
+          ),
         ],
       ]);
 
@@ -360,7 +392,9 @@ class _NotchShellState extends State<NotchShell> {
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Padding(
               padding: const EdgeInsets.only(left: 18),
-              child: state.servers.isEmpty ? _empty() : Row(mainAxisSize: MainAxisSize.min, children: _glyphs(state)),
+              child: state.servers.isEmpty
+                  ? _empty()
+                  : Row(mainAxisSize: MainAxisSize.min, children: [const VigilMark(size: 18), const SizedBox(width: 10), ..._glyphs(state)]),
             ),
             SizedBox(width: _notch?.width ?? NotchSizes.cameraGap),
             Padding(
@@ -374,25 +408,63 @@ class _NotchShellState extends State<NotchShell> {
         ),
       );
 
-  /// Capsule (Windows, Macs without a notch): floats 10 px below the top edge.
-  Widget _capsule(AppState state) => Container(
-        height: NotchSizes.capsuleHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: NotchColors.black,
-          borderRadius: BorderRadius.circular(NotchSizes.capsuleHeight / 2),
-          border: Border.all(color: _messageHealth == Health.critical && _message != null ? const Color(0x80F4AFA3) : VigilColors.line),
+  /// Capsule (Windows, Macs without a notch): a glass pill 10 px below the top edge. Left to right: the Vigil
+  /// logo, the status ring (coloured by the fleet's worst state), the summary, then one glyph per server.
+  Widget _capsule(AppState state) {
+    final worst = worstHealth(state);
+    final ringColour = state.servers.isEmpty ? VigilColors.muted : glyphColorFor(worst);
+    final alert = _messageHealth == Health.critical && _message != null;
+    final hovered = _view == NotchView.legend;
+    return AnimatedContainer(
+      duration: reducedMotion(context) ? Duration.zero : const Duration(milliseconds: 360),
+      curve: const SpringCurve(damping: 24),
+      height: NotchSizes.capsuleHeight,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(NotchSizes.capsuleHeight / 2),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: hovered ? .5 : .35), blurRadius: hovered ? 26 : 16, offset: const Offset(0, 6)),
+          if (alert) const BoxShadow(color: Color(0x40F4AFA3), blurRadius: 14),
+        ],
+      ),
+      child: GlassSurface(
+        radius: NotchSizes.capsuleHeight / 2,
+        shadow: false,
+        blur: 0,
+        base: const Color(0xEB0B0E10),
+        child: Container(
+          height: NotchSizes.capsuleHeight,
+          padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
+          decoration: _stripFocused ? BoxDecoration(borderRadius: BorderRadius.circular(NotchSizes.capsuleHeight / 2), border: Border.all(color: VigilColors.gold, width: 2)) : null,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const VigilMark(size: 22),
+            const SizedBox(width: 10),
+            FleetRing(_inContact(state), size: 16, colour: ringColour),
+            const SizedBox(width: 8),
+            if (state.servers.isEmpty)
+              const Text('Sem servidores', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: VigilColors.muted))
+            else
+              Text(
+                _message ?? capsuleSummary(state),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: _message != null ? (_messageHealth == Health.critical ? VigilColors.critical : VigilColors.warn) : NotchColors.soft,
+                ),
+              ),
+            if (state.alertsPaused) ...[
+              const SizedBox(width: 8),
+              const Icon(Icons.notifications_paused_rounded, size: 14, color: VigilColors.muted),
+            ],
+            if (state.servers.isNotEmpty) ...[
+              Container(width: 1, height: 14, margin: const EdgeInsets.symmetric(horizontal: 10), color: NotchColors.strong),
+              ..._glyphs(state),
+            ],
+          ]),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (state.servers.isEmpty) _empty() else ..._glyphs(state),
-          if (_message != null) ...[
-            Container(width: 1, height: 14, margin: const EdgeInsets.symmetric(horizontal: 10), color: NotchColors.strong),
-            _messageText(),
-          ],
-          const SizedBox(width: 10),
-          FleetRing(_inContact(state)),
-        ]),
-      );
+      ),
+    );
+  }
 
   Widget _panel(AppState state) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -419,13 +491,20 @@ class _NotchShellState extends State<NotchShell> {
     final panel = Container(
         key: _panelKey,
         width: NotchSizes.drawerWidth,
+        // Dark glass: a near-opaque graphite base (the window floats over any wallpaper), a soft sheen from the
+        // top-left and a specular edge.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment(.2, -.3), colors: [Color(0x14FFFFFF), Color(0x00FFFFFF)]),
+        ),
         decoration: BoxDecoration(
           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Color(0xFF211E18), Color(0xFF141718), VigilColors.background]),
+            colors: [Color(0xF5221F19), Color(0xF5141718), Color(0xF50A0D0E)]),
           borderRadius: radius,
+          boxShadow: _hasNotch ? null : const [BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 10))],
           border: _hasNotch
               ? const Border(left: BorderSide(color: NotchColors.border), right: BorderSide(color: NotchColors.border), bottom: BorderSide(color: NotchColors.border))
-              : Border.all(color: NotchColors.border),
+              : Border.all(color: const Color(0x33FFFFFF)),
         ),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           // The strip stays at the top of the open drawer (square corners under a hardware notch).
@@ -438,8 +517,14 @@ class _NotchShellState extends State<NotchShell> {
                 : Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Row(children: [
+                      const VigilMark(size: 24),
+                      const SizedBox(width: 12),
                       ..._glyphs(state),
                       const Spacer(),
+                      if (state.alertsPaused) ...[
+                        const Icon(Icons.notifications_paused_rounded, size: 15, color: VigilColors.muted),
+                        const SizedBox(width: 10),
+                      ],
                       Text(Platform.isWindows ? 'Ctrl Alt V' : '⌃⌥ V', style: const TextStyle(fontFamily: monoFamily, fontSize: 11, color: NotchColors.dim)),
                       const SizedBox(width: 10),
                       FleetRing(_inContact(state)),
@@ -462,51 +547,156 @@ class _NotchShellState extends State<NotchShell> {
   }
 }
 
-/// Hover legend: every machine with its state (canvas §1.4).
-class _Legend extends StatelessWidget {
-  const _Legend({required this.state});
-  final AppState state;
+/// The worst state in the fleet (critical > warning > no contact > ok).
+Health worstHealth(AppState s) {
+  if (s.servers.any((x) => s.healthOf(x) == Health.critical)) return Health.critical;
+  if (s.servers.any((x) => s.healthOf(x) == Health.warn)) return Health.warn;
+  if (s.servers.any((x) => s.healthOf(x) == Health.unknown)) return Health.unknown;
+  return Health.ok;
+}
+
+/// Colour of the capsule's status ring: green when all is well, then amber, coral, grey.
+Color glyphColorFor(Health h) => switch (h) {
+      Health.ok => VigilColors.ok,
+      Health.warn => VigilColors.warn,
+      Health.critical => VigilColors.critical,
+      Health.unknown => VigilColors.muted,
+    };
+
+/// A few words for the capsule ("4 máquinas OK", "api precisa de si", "2 precisam de si").
+String capsuleSummary(AppState s) {
+  final attention = s.servers.where((x) => s.healthOf(x) == Health.critical || s.healthOf(x) == Health.warn).toList();
+  final silent = s.servers.where((x) => s.healthOf(x) == Health.unknown).length;
+  if (attention.length == 1) return '${attention.first.name} precisa de si';
+  if (attention.length > 1) return '${attention.length} precisam de si';
+  if (silent > 0) return '$silent sem contacto';
+  final n = s.servers.length;
+  return '$n ${n == 1 ? 'máquina' : 'máquinas'} OK';
+}
+
+/// Springs a child in from the capsule (scale from the top centre, fade). No motion with reduced motion.
+class _Pop extends StatelessWidget {
+  const _Pop({super.key, required this.child});
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: NotchSizes.legendWidth,
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-        decoration: BoxDecoration(
-          color: NotchColors.black,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: NotchColors.border),
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (state.servers.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 9),
-              child: Text('Ainda sem servidores. Clique para emparelhar o primeiro.', style: TextStyle(fontSize: 13, color: VigilColors.muted)),
-            ),
-          for (final s in state.visibleServers)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 9),
-              child: Row(children: [
-                SizedBox(width: 16, child: Center(child: NotchGlyph(state.healthOf(s)))),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 140,
-                  child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    reasonFor(state, s),
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: state.healthOf(s) == Health.ok || state.healthOf(s) == Health.unknown ? VigilColors.muted : glyphColor(state.healthOf(s))),
-                  ),
-                ),
-              ]),
-            ),
-          Container(
-            padding: const EdgeInsets.only(top: 6),
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: NotchColors.divider))),
-            child: const Text('Clique para abrir · clique direito para Definições', style: TextStyle(fontSize: 11.5, color: NotchColors.dim)),
+  Widget build(BuildContext context) {
+    if (reducedMotion(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: const SpringCurve(damping: 22),
+      child: child,
+      builder: (context, v, child) => Opacity(
+        opacity: v.clamp(0, 1),
+        child: Transform.scale(scale: .86 + .14 * v, alignment: Alignment.topCenter, child: child),
+      ),
+    );
+  }
+}
+
+/// Hover island under the capsule: the fleet in one sentence, the key numbers, what needs attention, and the
+/// quick actions (open the app, pause alerts, refresh).
+class _Island extends StatelessWidget {
+  const _Island({required this.state, required this.onOpen, required this.onRefresh, required this.onPause});
+  final AppState state;
+  final VoidCallback onOpen;
+  final VoidCallback onRefresh;
+  final VoidCallback onPause;
+
+  @override
+  Widget build(BuildContext context) {
+    final sums = state.summaries.values.toList();
+    final attention = [for (final s in state.visibleServers) if (state.healthOf(s) == Health.critical || state.healthOf(s) == Health.warn) s];
+    final cpu = sums.isEmpty ? null : sums.fold<double>(0, (n, s) => n + s.cpu) / sums.length;
+    final ram = sums.isEmpty ? null : sums.fold<double>(0, (n, s) => n + s.memory.percent) / sums.length;
+    final fullest = sums.isEmpty ? null : sums.reduce((a, b) => a.diskPercent >= b.diskPercent ? a : b);
+    final alerts = sums.fold<int>(0, (n, s) => n + s.alerts);
+    final worst = worstHealth(state);
+    Widget metric(String label, String value, {bool hot = false}) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0x1AFFFFFF))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: const TextStyle(fontSize: 10.5, letterSpacing: 1, fontWeight: FontWeight.w700, color: VigilColors.muted)),
+              const SizedBox(height: 3),
+              Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: hot ? VigilColors.warn : VigilColors.text)),
+            ]),
           ),
-        ]),
-      );
+        );
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: onOpen,
+      child: Container(
+        width: NotchSizes.legendWidth,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 10))],
+        ),
+        child: GlassSurface(
+          radius: 28,
+          shadow: false,
+          blur: 0,
+          base: const Color(0xF2090C0E),
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              const VigilMark(size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  state.servers.isEmpty ? 'Ainda sem servidores. Clique para emparelhar o primeiro.' : state.fleetSentence(),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, height: 1.25),
+                ),
+              ),
+              if (state.servers.isNotEmpty) FleetRing(1, size: 18, colour: glyphColorFor(worst)),
+            ]),
+            if (state.servers.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(children: [
+                metric('CPU MÉDIA', cpu == null ? '—' : '${cpu.round()} %', hot: (cpu ?? 0) >= 85),
+                const SizedBox(width: 8),
+                metric('MEMÓRIA', ram == null ? '—' : '${ram.round()} %', hot: (ram ?? 0) >= 85),
+                const SizedBox(width: 8),
+                metric('DISCO MÁX.', fullest == null ? '—' : '${fullest.diskPercent.round()} %', hot: (fullest?.diskPercent ?? 0) >= 85),
+                const SizedBox(width: 8),
+                metric('ALERTAS', '$alerts', hot: alerts > 0),
+              ]),
+            ],
+            if (attention.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              for (final s in attention.take(3))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(children: [
+                    SizedBox(width: 16, child: Center(child: NotchGlyph(state.healthOf(s)))),
+                    const SizedBox(width: 10),
+                    Flexible(flex: 2, child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: Text(reasonFor(state, s), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: glyphColor(state.healthOf(s)))),
+                    ),
+                  ]),
+                ),
+              if (attention.length > 3) Text('+ ${attention.length - 3} no painel', style: const TextStyle(fontSize: 12, color: NotchColors.dim)),
+            ],
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(flex: 3, child: GlassButton(label: 'Abrir', icon: Icons.open_in_full_rounded, compact: true, primary: true, onTap: onOpen)),
+              const SizedBox(width: 8),
+              Expanded(flex: 4, child: GlassButton(label: state.alertsPaused ? 'Retomar' : 'Pausar alertas', icon: state.alertsPaused ? Icons.notifications_active_outlined : Icons.notifications_paused_outlined, compact: true, onTap: onPause)),
+              const SizedBox(width: 8),
+              Expanded(flex: 3, child: GlassButton(label: 'Atualizar', icon: Icons.refresh_rounded, compact: true, busy: state.refreshing, onTap: onRefresh)),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+              state.alertsPaused ? 'Alertas em pausa na cápsula até ${TimeOfDay.fromDateTime(state.alertsPausedUntil!).format(context)} · o Keel continua a registar' : 'Clique para abrir · clique direito para Definições',
+              style: const TextStyle(fontSize: 11.5, color: NotchColors.dim),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }

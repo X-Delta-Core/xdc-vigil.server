@@ -35,7 +35,7 @@ Usa apenas servidores e dispositivos de teste. Não acedas a dados que não são
 
 ## Âmbito
 
-Dentro do âmbito: as apps deste repositório, o núcleo Rust partilhado, o protocolo de emparelhamento e os pedidos assinados tal como implementados aqui, o atualizador e a assinatura das versões, o cliente da conta Vigil (início de sessão, o cofre cifrado, adicionar um dispositivo, a caixa de correio de entrega) e o módulo de contas da API da X Delta Core com que ele fala, o armazenamento local de chaves e dados em cache, e tudo o que permita adicionar um dispositivo, agir ou continuar emparelhado sem as confirmações descritas na [arquitetura](architecture.md).
+Dentro do âmbito: as apps deste repositório, o núcleo Rust partilhado, o protocolo de emparelhamento e os pedidos assinados tal como implementados aqui, o atualizador e a assinatura das versões, a ligação direta telemóvel-computador (o QR code, a entrega selada e o seu recetor no computador), o módulo de contas da API da X Delta Core (`Xdc.Modules.Vigil`, que a app atual não usa), o armazenamento local de chaves e dados em cache, e tudo o que permita adicionar um dispositivo, agir ou continuar emparelhado sem as confirmações descritas na [arquitetura](architecture.md).
 
 Problemas no próprio XDC Keel podem ser enviados para o mesmo endereço.
 
@@ -47,7 +47,7 @@ O Vigil só fala com o Keel através de uma rede privada partilhada pelo servido
 <a name="vigil-account"></a>
 ## Conta Vigil
 
-A conta opcional foi desenhada para que um servidor de contas comprometido não comprometa os servidores nem a lista de servidores. O que deve garantir, e o que um relato contra ela quebraria:
+A app não tem conta Vigil desde a 0.2.0: telemóveis e computadores ligam-se diretamente por QR code, sem conta e sem relay (vê [Fluxos](../../app/README.md#flows)). O desenho da conta e o seu módulo de servidor (`Xdc.Modules.Vigil` no xdc-api) mantêm-se como especificação e para um possível regresso. O desenho pretende que um servidor de contas comprometido não comprometa os servidores nem a lista de servidores. O que deve garantir, e o que um relato contra ela quebraria:
 
 - **Nunca dá acesso a um servidor.** O acesso a um servidor continua a exigir o código do Keel, a password do Keel e o 2FA, e um administrador que aprova o código de 6 dígitos no Keel. As chaves de dispositivo do Keel nunca são sincronizadas.
 - **Conhecimento zero.** A lista de servidores é cifrada nos dispositivos com uma chave do cofre que o servidor de contas nunca recebe; ele vê só texto cifrado, chaves públicas, nomes e plataformas dos dispositivos, e tamanhos e horas das mensagens.
@@ -63,13 +63,13 @@ Os limites são ditos com clareza: o servidor de contas pode recusar o serviço 
 O Vigil só instala uma atualização se o seu manifesto estiver assinado com a **chave de lançamento** da X Delta Core (Ed25519). Como essa chave é tratada:
 
 - É criada com `python scripts/release.py keygen <file>`, que se recusa a escrever dentro do repositório. A semente privada existe só nesse ficheiro, guardado offline, e no segredo do GitHub `VIGIL_RELEASE_KEY` usado pelo workflow de lançamento. Nunca entra no repositório.
-- A sua metade pública está fixada em `RELEASE_KEYS` em `core/src/update.rs`, por isso faz parte de cada compilação. Enquanto essa lista estiver vazia, cada compilação recusa todas as atualizações, e o workflow de lançamento para antes de compilar.
+- A sua metade pública está fixada em `RELEASE_KEYS` em `core/src/update.rs` (chave de lançamento 1, 2026-12-08), por isso faz parte de cada compilação. Se essa lista estivesse vazia, cada compilação recusaria todas as atualizações, e uma versão etiquetada pararia antes de compilar.
 - Mudar a chave obriga a publicar uma versão que fixe a nova chave pública (e, durante a mudança, também a antiga), assinada com a chave antiga, antes de as versões passarem a ser assinadas com a nova.
 - Se a semente privada puder ter sido divulgada, avisa-nos no endereço acima. Uma compilação que ainda confie numa chave divulgada deve ser substituída à mão, a partir de uma versão assinada com uma chave nova.
 - As compilações de lançamento Android são também assinadas com um keystore fixo (segredos `ANDROID_KEYSTORE_*`); o Android recusa uma atualização assinada com outro.
 
 ## Versões suportadas
 
-O Vigil está em desenvolvimento e ainda não tem nenhuma versão lançada. Quando houver versões, as correções de segurança vão para a mais recente e chegam às apps instaladas através do atualizador assinado.
+O Vigil está em desenvolvimento (0.x, versão atual 0.2.0). As correções de segurança vão para a versão mais recente e chegam às apps instaladas através do atualizador assinado. Os instaladores não têm assinatura de código com um certificado Authenticode ou Apple Developer, por isso o SmartScreen do Windows e o Gatekeeper do macOS avisam; os manifestos de atualização são assinados com a chave de lançamento.
 
 <img src="../assets/v1/footer-pt.svg" width="100%" alt="XDC Vigil, da X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

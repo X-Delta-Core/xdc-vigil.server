@@ -46,7 +46,7 @@ cargo test --manifest-path core/Cargo.toml --no-default-features    # pure logic
 pip install cryptography
 python tools/gen_vectors.py --check
 python tools/gen_update_vector.py --check                           # update signature, same as scripts/release.py
-python tools/gen_account_vectors.py --check                         # Vigil account (cargo test also reads them)
+python tools/gen_account_vectors.py --check                         # Vigil account (spécification uniquement ; ni les tests du cœur ni la CI ne les utilisent depuis la 0.2.0)
 
 # Signatures
 python scripts/sign.py            # adds the XDC-SIG line to new files
@@ -58,11 +58,11 @@ L'app Flutter se trouve dans `app/` et accède au cœur par `flutter_rust_bridge
 1. Depuis la racine du dépôt, lancez `scripts/codegen.ps1` (Windows) ou `sh scripts/codegen.sh` (macOS, Linux) pour générer les bindings.
 2. Depuis `app/` : `flutter run -d macos`, `-d windows` ou un appareil Android.
 
-Après avoir modifié l'API Rust dans `app/rust/src/api/`, relancez le script de génération de code. Pour essayer le compte Vigil avec un autre serveur de compte, une build de débogage accepte `--dart-define=VIGIL_ACCOUNT_URL=<url>` (les builds de publication utilisent toujours `https://api.xdeltacore.com`) ; `--dart-define=VIGIL_DEMO=true` démarre l'app avec des données de démonstration et sans compte. Plus de détails, y compris sur la façon dont les versions sont compilées et signées, se trouvent dans `app/README.md`.
+Après avoir modifié l'API Rust dans `app/rust/src/api/`, relancez le script de génération de code. L'app n'a plus de compte Vigil depuis la 0.2.0 ; `--dart-define=VIGIL_DEMO=true` la démarre avec des données de démonstration (faux serveurs `demo-*.example`, sans réseau). Plus de détails, y compris sur la façon dont les versions sont compilées et signées, se trouvent dans `app/README.md`.
 
 ### Versions (auteur uniquement)
 
-Une version est publiée en poussant un tag `vX.Y.Z` égal à `version:` dans `app/pubspec.yaml` et à `appVersion` dans `app/lib/version.dart`. Le workflow `Release` compile les fichiers pour Windows, macOS et Android, signe le manifeste de mise à jour avec la clé de publication (`python scripts/release.py sign`), vérifie la signature avec la clé intégrée à l'app et publie la GitHub Release. Il s'arrête si aucune clé de publication n'est épinglée dans `core/src/update.rs`. Voir [SECURITY.md](SECURITY.md#release-key) pour la clé.
+Une version est publiée en poussant un tag `vX.Y.Z` égal à `version:` dans `app/pubspec.yaml` et à `appVersion` dans `app/lib/version.dart`. Le workflow `Release` compile les fichiers pour Windows, macOS et Android, signe le manifeste de mise à jour avec la clé de publication (`python scripts/release.py sign`), vérifie la signature avec la clé intégrée à l'app et publie la GitHub Release. Il s'arrête si aucune clé de publication n'est épinglée dans `core/src/update.rs`. Par ailleurs, chaque push sur `main` qui touche `app/`, `core/` ou les workflows publie une version prototype automatique (`v<version>-proto.<run>`), signée avec la clé de publication lorsque le secret existe ; seules les cinq plus récentes sont conservées. Voir [SECURITY.md](SECURITY.md#release-key) pour la clé.
 
 | Dossier | Contenu |
 |---|---|

@@ -56,10 +56,12 @@ La deuxième colonne est la constante de `VigilColors` (`app/lib/theme.dart`) ; 
 | `ivory` | `ivory` | `#C9CED0` | L'anneau de la mémoire |
 | `text-soft` | (littéral dans `InfoPanel`) | `#C6CCC8` | Texte courant sur les cartes et les panneaux d'information |
 | `text-2` | `muted` | `#8C9699` | Texte secondaire, symboles au repos |
-| `gold` | `gold` | `#DFBD72` | Accent : bouton principal, libellés d'étape, anneau du CPU, liens, progression, anneau de focus |
+| `gold` | `gold` | `#E2C385` | Accent : bouton principal, libellés d'étape, anneau du CPU, liens, progression, onglet actif, bordures de verre |
 | `gold-light` | - | `#F0D69F` | Texte or sur surfaces sombres, mises en valeur (visuels de la documentation) |
 | `gold-deep` | - | `#A58D62` | Extrémités de dégradés, libellés or discrets (visuels de la documentation) |
-| `on-gold` | `goldInk` | `#14110A` | Texte sur un fond or |
+| `on-gold` | `goldInk` | `#141008` | Texte sur un fond or |
+
+Le téléphone dessine aussi deux effets définis dans `theme.dart`, qui ne sont pas des jetons à part : `VigilGlass`, le matériau translucide « Liquid Glass » (flou d'arrière-plan de 22 px, un remplissage en dégradé du graphite à l'or à environ 87 % d'opacité et une bordure de 1 px en `gold` à environ 33 %), et `VigilBackdrop`, un dégradé radial graphite chaud (`#2C2418`, `#141718`, puis `bg`) derrière les écrans du téléphone.
 
 ### États
 
@@ -110,9 +112,9 @@ Vérifié avec la formule WCAG 2.1 sur chaque fond où la couleur est dessinée.
 | `text` sur `bg` / `surface` / `surface-2` | 17.22 / 16.38 / 15.58 |
 | `text-soft` sur `surface` | 11.63 |
 | `text-2` sur `bg` / `surface` / `surface-2` / `notch` | 6.59 / 6.27 / 5.96 / 6.94 |
-| `gold` sur `bg` / `surface` / `notch` | 11.08 / 10.54 / 11.66 |
+| `gold` sur `bg` / `surface` / `notch` | 11.76 / 11.19 / 12.38 |
 | `gold-deep` sur `surface` / `surface-2` | 5.95 / 5.66 |
-| `on-gold` sur `gold` | 10.46 |
+| `on-gold` sur `gold` | 11.18 |
 | `ok` / `warn` / `crit` / `maint` sur `surface` | 10.33 / 10.24 / 10.40 / 7.77 |
 | `ok` / `warn` / `crit` sur `notch` | 11.43 / 11.34 / 11.51 |
 | Texte d'une pastille d'état sur son propre fond à 10 % (`ok` / `warn` / `crit` / `maint`) | 8.72 / 8.61 / 8.75 / 6.74 |
@@ -214,10 +216,10 @@ Sur l'ordinateur, Vigil n'a pas de fenêtre ordinaire : c'est cette bande, toujo
   - un champ de recherche (44 px, rayon 15) pour le nom ou l'adresse d'un serveur, avec la touche « Ctrl Alt V » ; Entrée ouvre le premier résultat ;
   - pied : la clé des anneaux (Disco, Memória, CPU, de l'extérieur vers l'intérieur) et « Pedidos assinados · rede privada ».
 - **Page du serveur (dans le tiroir) :** « ‹ Frota », un anneau de 132 px, le nom (28 px), une pastille d'état, le matériel et le système, la version de Keel, l'hôte, la durée de fonctionnement et le rôle ; **Abrir Keel**, **Túnel 15 min** (administrateur uniquement) et **Remover** (avec une barre de confirmation) ; onglets **Desempenho**, **Alertas** et **Acesso**.
-- **Feuilles (dans le tiroir, 660 px de haut, « ‹ Frota » pour revenir) :** **Adicionar servidor** (la vérification du réseau privé et deux cartes, « Receber de um telemóvel » et « Adicionar com código »), **Conta Vigil**, **Definições** et **Análise da frota**.
-- **Definições :** « Iniciar com o Windows » / « Abrir o Vigil ao iniciar sessão » (désactivé par défaut), Conta Vigil, la version et **Atualizações**, et **Sair do Vigil** en `crit`.
+- **Feuilles (dans le tiroir, 660 px de haut, « ‹ Frota » pour revenir) :** **Adicionar servidor** (la vérification du réseau privé et deux cartes, « Receber de um telemóvel » et « Adicionar com código »), **Ligar telemóvel** (le code QR du lien direct téléphone-ordinateur), **Definições** et **Análise da frota**.
+- **Definições :** les sections Arranque (« Iniciar com o Windows » / « Abrir o Vigil ao iniciar sessão », désactivé par défaut), Telemóvel (**Ligar telemóvel**), **Atualizações** et **Serviços de IA**, et **Sair do Vigil** en `crit`.
 - **Análise da frota :** un seul tableau des valeurs actuelles de chaque serveur (état, CPU, mémoire, disque, sites) et la phrase de la flotte. Les périodes, les graphiques, l'historique et un rapport PDF sont prévus.
-- **Zone de notification et barre des menus :** Windows affiche l'icône de l'app dans la zone de notification (un clic ouvre le tiroir ; l'infobulle est la phrase de la flotte ; une bulle générique lors d'une nouvelle alerte critique). macOS affiche la marque Vigil dans la barre des menus. Les deux menus : **Abrir a frota**, **Adicionar servidor (código)**, **Conta Vigil**, **Definições**, **Sair do Vigil**.
+- **Zone de notification et barre des menus :** Windows affiche l'icône de l'app dans la zone de notification (un clic ouvre le tiroir ; l'infobulle est la phrase de la flotte ; une bulle générique lors d'une nouvelle alerte critique). macOS affiche la marque Vigil dans la barre des menus. Les deux menus : **Abrir a frota**, **Adicionar servidor (código)**, **Ligar telemóvel**, **Definições**, **Sair do Vigil**.
 
 ### Anneau du serveur
 
@@ -231,7 +233,7 @@ Sur l'ordinateur, Vigil n'a pas de fenêtre ordinaire : c'est cette bande, toujo
 
 ### Photos des machines
 
-Chaque machine est affichée avec une **photo de son type**, le `server.hardware.kind` que Keel transmet : `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, et `unknown` pour tout le reste. Keel détecte le type et un administrateur peut le corriger dans Keel ; Vigil n'a pas de sélecteur propre. Les photos sont des PNG détourés sur fond transparent dans `app/assets/servers/<kind>.png`, 1024 px, produits par `tools/server_photos.py` à partir de photos d'Unsplash (licence Unsplash, crédits dans `app/assets/servers/CREDITS.md`) : le fond est retiré avec rembg, les trous sont comblés et l'image est recadrée. `vps`, `cloud` et `unknown` sont des recadrages arrondis et adoucis d'une photo de centre de données, puisque la vraie machine ne peut pas être vue, et `container` utilise l'image de `vps`.
+Chaque machine est affichée avec une **photo de son type**, le `server.hardware.kind` que Keel transmet : `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, et `unknown` pour tout le reste. Keel détecte le type et un administrateur peut le corriger dans Keel ; Vigil n'a pas de sélecteur propre. Les images sont des PNG détourés sur fond transparent dans `app/assets/servers/<kind>.png`, générées pour Vigil avec OpenAI ImageGen (la façon dont elles ont été faites, et les crédits des photos d'Unsplash de l'ensemble précédent, se trouvent dans `app/assets/servers/CREDITS.md`). `tools/server_photos.py` documente la façon dont cet ensemble précédent de photos a été préparé.
 
 - La photo est la même pour tous les états ; l'état est porté par l'anneau et le libellé qui l'entourent.
 - Elle se place dans les anneaux et sur la page du serveur, sur n'importe quel fond, et est décodée à la taille à laquelle elle est affichée. La bande de bureau affiche des glyphes, pas des photos.
@@ -274,18 +276,12 @@ Onglets en pilule : l'onglet actif en texte `gold` sur un fond or à 14 % avec u
 
 Le code à 6 chiffres est affiché en deux groupes de trois. Dans l'app (`pair_screen.dart`), chaque chiffre a sa propre case : 46 sur 62 px, fond `surface`, bordure `line-strong`, rayon 14, le chiffre en mono 28 px 500 en `text`, avec un écart de 14 px entre les groupes et la consigne au-dessus : comparer le code avec celui affiché dans Keel, puis approuver là-bas. Les illustrations montrent l'aspect prévu : `042 917` en JetBrains Mono 600, `gold`, dans une seule carte avec une bordure or.
 
-### Compte Vigil, approbation des appareils et code de l'ordinateur
+### Lien avec l'ordinateur et code de l'ordinateur
 
-Trois écrans ajoutés avec le compte facultatif et le code de l'ordinateur (`account_screen.dart`, `desktop_code_screen.dart`). Ils utilisent les mêmes jetons et composants que le reste de l'app ; ce qui leur est propre :
+L'app n'a plus de compte Vigil depuis la 0.2.0 : les écrans de connexion, de synchronisation et d'approbation d'appareils décrits dans le design antérieur (voir [account.md](account.md)) ne sont donc pas dans l'app. Deux flux utilisent les mêmes jetons et composants que le reste de l'app (`computers_screen.dart` et `phone_link_page.dart` pour le lien direct téléphone-ordinateur, `desktop_code_screen.dart` pour le code de l'ordinateur) ; ce qui leur est propre :
 
-- **Code du compte (`SasCode`).** Le code à 6 chiffres que le nouvel appareil et l'appareil qui approuve affichent tous deux, sur une ligne en deux groupes (`123 456`), mono 44 px 800, `gold`, interlettrage 6 (10.54:1 sur `surface`). En dessous, une seule consigne : vérifier que l'autre appareil affiche exactement le même code avant d'approuver là-bas. L'appareil qui approuve propose **Os códigos são iguais · Aprovar** (les codes sont identiques · approuver ; principal) et **Recusar** (refuser ; secondaire). Le code d'appairage Keel garde les chiffres en cases décrits plus haut, car l'utilisateur le compare avec l'écran de Keel, pas avec un autre appareil Vigil.
-- **Boutons de connexion.** Le bouton Google suit le bouton sombre de Google lui-même : fond `#131314`, bordure `#8E918F`, texte `#E3E3E3` 16 px 600 (14.47:1), le logo Google en quatre couleurs, la hauteur de 54 px et le rayon 16 de l'app. Le bouton X Delta Core est un bouton secondaire. Il n'y a pas d'autre fournisseur.
-- **Icône du compte** dans la barre d'app de la liste des serveurs, avec une pastille `gold` quand un nouvel appareil attend d'être approuvé.
-- **État de la synchronisation :** une carte avec une icône de nuage en `ok` (synchronisé, avec l'heure) ou `warn` (pas encore synchronisé).
-- **Sur d'autres appareils :** sous les serveurs appairés, un kicker « Noutros dispositivos » (sur d'autres appareils) et une ligne par serveur détenu uniquement par d'autres appareils du compte : une icône de serveur en `text-2`, le nom, « host · em <devices> » et un cadenas. Sur un ordinateur, la ligne ajoute « a chegar do telemóvel » (en route depuis le téléphone) quand le téléphone est administrateur, ou « abrir no telemóvel para autorizar » (ouvrir sur le téléphone pour autoriser) quand il ne l'est pas. Ces lignes n'ont pas d'état et ne font rien quand on les touche.
-- **Livraisons aux ordinateurs** (téléphone) : une ligne par serveur et par ordinateur, avec une icône d'état : coche en `ok` (livré), horloge en `gold` (en attente), blocage en `text-2` (opérateur uniquement), erreur en `crit` (échec), et la raison en toutes lettres.
+- **Lien téléphone-ordinateur.** Sur l'ordinateur, **Ligar telemóvel** affiche un code QR dans le tiroir ; sur le téléphone, **Definições › Computadores** le scanne une seule fois et liste les ordinateurs reliés. Aucun code n'est comparé entre les deux appareils Vigil ; Keel décide et signe ce qui est délégué.
 - **Écran du code de l'ordinateur :** kicker, titre, les étapes pour créer le code dans Keel, un champ de texte pour le code (`vigil://pair?...`) avec un bouton **Colar** (coller), le nom de l'appareil, et **Continuar** (continuer) ; puis le code d'appairage Keel décrit plus haut pendant l'attente de l'approbation de Keel ; puis « Servidor adicionado. » (serveur ajouté) avec une note indiquant que cet ordinateur ne peut pas autoriser d'autres appareils.
-- **Avertissements :** un panneau d'information en `warn` (perdre tous les appareils fait perdre la liste chiffrée) ; les actions destructives du compte (retirer un appareil, supprimer le compte, repartir de zéro) utilisent un texte `crit` et une boîte de dialogue de confirmation.
 
 ### Réseau privé
 
@@ -294,7 +290,7 @@ Trois écrans ajoutés avec le compte facultatif et le code de l'ordinateur (`ac
 
 ### Confirmation
 
-Prévu : une feuille intégrée dans le tiroir ou une feuille en bas de l'écran sur le téléphone : ce qui va se passer (« Redémarrer nginx sur prod-web-01 ? »), où c'est enregistré (« C'est inscrit au journal d'audit de Keel »), puis l'invite biométrique. Les actions critiques ajoutent le code 2FA et, pour redémarrer un serveur, la saisie de son nom. Aujourd'hui, l'app demande une boîte de dialogue de confirmation avant de désappairer un serveur et avant les actions destructives du compte.
+Prévu : une feuille intégrée dans le tiroir ou une feuille en bas de l'écran sur le téléphone : ce qui va se passer (« Redémarrer nginx sur prod-web-01 ? »), où c'est enregistré (« C'est inscrit au journal d'audit de Keel »), puis l'invite biométrique. Les actions critiques ajoutent le code 2FA et, pour redémarrer un serveur, la saisie de son nom. Aujourd'hui, l'app demande une simple boîte de dialogue de confirmation avant de désappairer un serveur et avant de redémarrer un projet. Sur les téléphones, un code PIN facultatif et la biométrie verrouillent toute l'app (`device_lock.dart`), mais ils ne sont pas demandés action par action.
 
 ## Iconographie
 
@@ -310,11 +306,11 @@ Icônes de 16 px avec un trait de 1.6 px aux extrémités arrondies, centrées, 
 <a name="in-the-app-today"></a>
 ## Dans l'app aujourd'hui
 
-La version 0.1.0 suit exactement les jetons de couleur (`app/lib/theme.dart` et `app/lib/desktop/notch_style.dart` contiennent les valeurs des tableaux ci-dessus). Ces parties de ce document ne sont pas encore construites :
+La version 0.2.0 suit les jetons de couleur (`app/lib/theme.dart` et `app/lib/desktop/notch_style.dart` contiennent les valeurs des tableaux ci-dessus). Elle a l'identité dorée, une barre d'onglets flottante « Liquid Glass » sur le téléphone (Frota, Alertas, Definições, construite sur `VigilGlass`), les anneaux du serveur autour d'une photo de machine, ainsi que la bande d'encoche et la capsule sur l'ordinateur. Ces parties de ce document ne sont pas encore construites :
 
 - le thème clair (l'app est uniquement sombre) ;
 - les polices Manrope, Fraunces et JetBrains Mono (l'app utilise la police de la plateforme et `monospace`) ;
-- sur le téléphone : les onglets, les pastilles d'état, les tuiles d'indicateur et la feuille de confirmation ;
+- sur le téléphone : les pastilles d'état, les tuiles d'indicateur (les compteurs de la flotte en sont une forme plus simple) et la feuille de confirmation ;
 - dans la bande de bureau : les glyphes de maintenance et de tunnel et l'état de santé par site ; l'ouverture animée depuis la bande et les ombres de la légende et du tiroir ; le panneau de la barre des menus avec les mini-anneaux ;
 - dans le tiroir : les périodes d'analyse, les graphiques et un rapport PDF ; les onglets Discos, Serviços et Ações et le Terminal ; davantage de paramètres (seuils, apparence, son, raccourci) ;
 - l'état `maint`, qui est défini mais pas encore affiché nulle part.

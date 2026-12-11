@@ -15,11 +15,11 @@
 |---|---|
 | **Produto** | Vigil (XDC Vigil), da X Delta Core |
 | **Companheiro do** | [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server), o painel de gerenciamento instalado em cada servidor Linux |
-| **Status** | Em desenvolvimento · versão 0.1.0, não lançada |
+| **Status** | Em desenvolvimento · versão 0.2.0 (pré-1.0). Protótipos são publicados automaticamente nos GitHub Releases (instaladores sem assinatura para Windows, macOS e Android); as tags `v0.1.5` e `v0.2.0` existem. Windows e Android são as plataformas em uso; o macOS está escrito, mas ainda não foi executado num Mac; o iOS vem depois |
 | **Fontes** | Especificação funcional e técnica do Vigil v2.2 (interna); [protocolo de pareamento v1](https://github.com/X-Delta-Core/xdc-keel.server/blob/main/docs/vigil-pairing.md) (em inglês; é a referência para o pareamento e a API de dispositivos) |
-| **Relacionados** | [Arquitetura](architecture.md) · [Conta Vigil](account.md) · [Design system](design-system.md) |
+| **Relacionados** | [Arquitetura](architecture.md) · [Conta Vigil](account.md) (design, não está no app) · [Design system](design-system.md) |
 
-Quando este documento e o protocolo de pareamento discordam, vale o protocolo: ele é o contrato que os dois repositórios implementam. Os itens marcados **v1** são cobertos por esse contrato hoje; os itens marcados **precisa do protocolo v2** são requisitos de produto que o contrato ainda não suporta.
+Quando este documento e o protocolo de pareamento discordam, vale o protocolo: ele é o contrato que os dois repositórios implementam. Os itens marcados **v1** são cobertos por esse contrato hoje; os itens marcados **precisa do protocolo v2** são requisitos de produto que o contrato ainda não suporta. As seções descrevem o produto como especificado; onde o app da versão 0.2.0 ainda não faz algo, o texto diz **previsto** ou informa o estado atual.
 
 ## 1. Problema
 
@@ -54,14 +54,16 @@ Todo usuário já roda o **XDC Keel** nos servidores que quer acompanhar. Comput
 
 1. **Segurança primeiro.** A segurança é a arquitetura, não um recurso. Quando um requisito entra em conflito com a segurança, a segurança vence e o requisito muda.
 2. **Nenhuma porta nova no servidor.** O Vigil nunca pede ao servidor para abrir uma porta para ele, e só conversa com ele por uma rede privada (Tailscale recomendado), nunca pela internet pública.
-3. **Confiança só a partir do Keel, na frente de uma pessoa.** Um código mostrado dentro do Keel, senha, 2FA e um administrador que aprova o dispositivo. A conta Vigil opcional nunca dá acesso a um servidor.
+3. **Confiança só a partir do Keel, na frente de uma pessoa.** Um código mostrado dentro do Keel, senha, 2FA e um administrador que aprova o dispositivo. Nada fora do Keel, como a ligação entre celular e computador, dá acesso a um servidor por si só.
 4. **As chaves ficam no dispositivo.** Cada dispositivo tem seu próprio par de chaves, protegido pelo cofre de chaves da plataforma. O Keel guarda só chaves públicas.
-5. **Nada muda sem confirmação.** Cada ação é confirmada no dispositivo, executada pelo Keel e registrada no log de auditoria do Keel.
+5. **Nada muda sem confirmação.** Cada ação é confirmada no dispositivo, executada pelo Keel e registrada no log de auditoria do Keel. Hoje a confirmação é um diálogo simples; confirmar cada ação com biometria está previsto.
 6. **Calmo por padrão.** Cinza quando está tudo bem. Nada pisca sem motivo.
 
 ## 5. Recursos por plataforma
 
 ### 5.1 Computador: macOS e Windows
+
+O Windows 10 e 11 estão compilados, funcionando e testados. O código do macOS está escrito e é compilado pelo CI em runners macOS, mas nunca foi executado num Mac de verdade. Não há versão para desktop Linux.
 
 O computador responde à pergunta principal a partir do notch da câmera, em três níveis de detalhe. **Não há uma janela comum do app**: a faixa é o app, e tudo abre a partir dela.
 
@@ -69,7 +71,7 @@ O computador responde à pergunta principal a partir do notch da câmera, em tr�
 |---|---|
 | **1 · Notch fechado** | Uma faixa preta prolonga o notch para os dois lados. À esquerda: um símbolo por coisa acompanhada (ponto = servidor, quadradinho = site publicado, ponto vazado = sem contato, ponto bem pequeno = manutenção). À direita: os túneis abertos com o tempo restante e o anel de disponibilidade da frota. Cinza quando está tudo bem, âmbar para um aviso, coral para crítico |
 | **2 · Passar o mouse** | Desce uma legenda com cada símbolo, seu nome e seu estado numa linha ("admin.example.com · certificado expira em 6 d"). Rodapé: "Clique para abrir · botão direito para Configurações" |
-| **3 · Clique: a gaveta da frota** | Um clique, o ícone da bandeja ou da barra de menus, ou `Ctrl+Alt+V` / `⌃⌥V` a abre. Cabeçalho com um resumo de uma linha, uma chave Completo / Leve, **Análise** e **Definições**; cada máquina como três anéis concêntricos (disco, memória, CPU) em volta da sua foto, a que precisa de atenção maior e no centro; um espaço tracejado para parear outra; no modo Completo, uma faixa de indicadores (meta: cards para o alerta principal, o túnel ativo e a atividade mais recente); uma barra de busca; a legenda dos anéis. A página do servidor, o pareamento, a conta, as configurações e a análise abrem dentro da gaveta |
+| **3 · Clique: a gaveta da frota** | Um clique, o ícone da bandeja ou da barra de menus, ou `Ctrl+Alt+V` / `⌃⌥V` a abre. Cabeçalho com um resumo de uma linha, uma chave Completo / Leve, **Análise** e **Definições**; cada máquina como três anéis concêntricos (disco, memória, CPU) em volta da sua foto, a que precisa de atenção maior e no centro; um espaço tracejado para parear outra; no modo Completo, uma faixa de indicadores (meta: cards para o alerta principal, o túnel ativo e a atividade mais recente); uma barra de busca; a legenda dos anéis. A página do servidor, o pareamento, a ligação com o celular, as configurações e a análise abrem dentro da gaveta. Abaixo dos números da frota, uma linha de estado mostra quando os dados foram atualizados pela última vez, se um celular está ligado, e a versão ou uma atualização pendente |
 
 Comportamento dos estados na faixa:
 
@@ -77,12 +79,14 @@ Comportamento dos estados na faixa:
 |---|---|
 | Tudo bem | Só símbolos cinza |
 | Aviso (disco, memória, certificado expirando) | O símbolo fica âmbar e a faixa mostra o motivo por 4 s |
-| Crítico (serviço parado, site fora do ar) | Coral, pulsando, e uma mensagem que fica até ser vista; também é enviada ao celular |
+| Crítico (serviço parado, site fora do ar) | Coral, pulsando, e uma mensagem que fica até ser vista; enviá-la ao celular está previsto (precisa de push, protocolo v2) |
 | Sem contato | Símbolo vazado e o tempo desde o último contato |
 
 **Fotos das máquinas.** Cada máquina tem uma foto do seu tipo para ser reconhecida num relance: Mac mini, Mac Studio, Mac Pro, iMac, MacBook, notebook, desktop, mini PC, Raspberry Pi, NAS, VPS, nuvem, contêiner, celular, ou um servidor genérico quando o tipo é desconhecido. O Keel detecta o tipo (`server.hardware.kind`) e um administrador pode corrigi-lo no Keel; o Vigil segue o que o Keel informa e não tem seletor próprio. As fotos vêm com o app; nenhuma foto das máquinas do próprio usuário é tirada ou enviada.
 
-**Página do servidor** (dentro da gaveta, com "‹ Frota" para voltar): anéis e foto, nome, estado, modelo e sistema, tipo de conexão, tempo ligado e temperatura; ações principais **Abrir Keel**, **Túnel…** e **Terminal** (admin); abas:
+**Página do servidor** (dentro da gaveta, com "‹ Frota" para voltar): anéis e foto, nome, estado, modelo e sistema, tipo de conexão, tempo ligado e temperatura; ações principais **Abrir Keel** e **Túnel…** (o túnel de 15 minutos, admin); o **Terminal** (admin) está previsto.
+
+Hoje a página do servidor tem quatro abas: Desempenho, Diagnóstico, Alertas e Acesso. A tabela abaixo é o design-alvo, não o que o app mostra ainda:
 
 | Aba | Conteúdo |
 |---|---|
@@ -92,34 +96,35 @@ Comportamento dos estados na faixa:
 | Serviços | Serviços systemd e containers Docker com estado, memória, tempo ligado e *Reiniciar* |
 | Ações | Grade de ações rápidas (seção 8) |
 
-As confirmações aparecem na própria gaveta ("Reiniciar nginx em prod-web-01? Fica no log de auditoria do Keel."), e depois o resultado.
+As confirmações aparecem na própria gaveta ("Reiniciar nginx em prod-web-01? Fica no log de auditoria do Keel."), e depois o resultado. As ações no nível dos serviços precisam do protocolo v2; veja a seção 8.
 
 **Análise**, aberta a partir da gaveta (hoje: uma tabela com os valores atuais de cada servidor), com a meta de um período de 24 h, 7 d ou 30 d: indicadores (disponibilidade, média e pico de CPU, tráfego, acessos bloqueados, alertas abertos), uma tabela comparativa de todas as máquinas, tendências de CPU das máquinas mais ocupadas, uma previsão de disco ordenada pela que enche primeiro, acessos por dia e os IPs com mais tentativas, alertas abertos e túneis em uso, e um relatório em PDF do período. O histórico fica criptografado no dispositivo; nenhum servidor da X Delta Core o guarda.
 
 **Outras superfícies do computador:**
-- **Bandeja e barra de menus:** um ícone na área de notificação do Windows e na barra de menus do macOS, com Abrir a frota, Adicionar servidor (código), Conta Vigil, Definições e Sair. Previsto no macOS: um painel na barra de menus com a frota numa frase, um pequeno anel por servidor, uma lista "Precisa de você" e atalhos.
+- **Bandeja e barra de menus:** um ícone na área de notificação do Windows e na barra de menus do macOS, com Abrir a frota, Adicionar servidor (código), Ligar telemóvel, Definições e Sair do Vigil. Previsto no macOS: um painel na barra de menus com a frota numa frase, um pequeno anel por servidor, uma lista "Precisa de você" e atalhos.
 - **Windows e Macs sem notch:** a mesma fileira de símbolos numa cápsula preta centralizada no topo da tela, sempre visível, com a mesma legenda e a mesma gaveta. Atalho `Ctrl+Alt+V` (`⌃⌥V` no macOS).
 - **Iniciar com o sistema:** opcional em Definições, desativado por padrão.
-- **Configurações:** servidores, alertas e limites, aparência (cor de destaque, densidade, métricas dos anéis, o que o notch fechado mostra: todos os sinais, só alertas, ou nada), abrir ao passar o mouse, som e atalho global, sempre com "restaurar padrões".
-- **Primeira execução:** explica o pareamento por QR code, pede as permissões necessárias (notificações; a câmera só onde uma câmera é usada) e deixa o usuário escolher Completo ou Leve.
+- **Configurações (hoje):** iniciar com o sistema, a ligação com o celular, as atualizações e a licença. Previsto: alertas e limites, aparência (cor de destaque, densidade, métricas dos anéis, o que o notch fechado mostra: todos os sinais, só alertas, ou nada), abrir ao passar o mouse, som e atalho global, sempre com "restaurar padrões".
+- **Primeira execução (previsto):** explica o pareamento por QR code, pede as permissões necessárias (notificações; a câmera só onde uma câmera é usada) e deixa o usuário escolher Completo ou Leve.
 - **Modo demonstração** com dados fictícios, para apresentações e capturas de tela públicas sem expor servidores reais.
 
 ### 5.2 Celular: Android primeiro, iOS depois
 
-O iOS precisa da versão 15.5 ou mais recente.
+O app Android está compilado e em uso; um teste num celular Android físico ainda está pendente. O iOS vem depois (precisa da versão 15.5 ou mais recente, TestFlight ou a App Store; o CI o compila sem assinatura).
+
+O celular tem três abas (Frota, Alertas, Definições) numa barra flutuante, destaque dourado, só tema escuro:
 
 | Aba | Conteúdo |
 |---|---|
-| **Frota** | A frota numa frase, o servidor que precisa de atenção em anéis grandes, os outros em anéis pequenos, os indicadores principais. Puxar para atualizar |
-| **Alertas** | Lista cronológica com *Reconhecer*, *Silenciar* e *Abrir servidor* |
-| **Túneis** | Túneis ativos e um atalho para abrir o Keel |
-| **Conta** | Dispositivos, segurança, notificações, aparência |
+| **Frota** (Frota) | Um campo de busca, a frota numa frase, o servidor que precisa de atenção em anéis grandes, os outros em cards pequenos, e contadores (sites publicados, alertas ativos, servidores em contato) |
+| **Alertas** (Alertas) | Lista cronológica de alertas do Keel. *Reconhecer* e *Silenciar* estão previstos (precisam do protocolo v2) |
+| **Configurações** (Definições) | Computadores (ligar um computador), Código e biometria (bloqueio do app), este dispositivo (impressão digital da chave), Rede privada (atalho do Tailscale), Atualizações, Serviços de IA (atalhos que abrem Claude, ChatGPT, Gemini e Grok no navegador do sistema; o Vigil não trata login nem dados deles) e Sobre |
 
-**Detalhe do servidor:** CPU, memória, disco, rede e carga ao vivo com gráficos de 1 h, 24 h e 7 d; serviços systemd e containers Docker; sites publicados, certificados HTTPS e dias até expirarem; último backup; ações rápidas; **Abrir Keel**.
+**Detalhe do servidor:** anéis e foto; CPU, memória, disco e rede; processos em execução; **Abrir Keel** (só pelo túnel do próprio servidor); ações rápidas: *Túnel 15 min* (Administrador), *Atualizar*, *Reiniciar projeto* (coloca um reinício na fila do Keel, após uma confirmação) e *Copiar resumo*; um gráfico de histórico de CPU, memória e disco onde o Keel o fornece; a lista de sites; alertas; o último deploy e o estado de reinício dos projetos (Keel 0.9.2 ou mais recente); *Remover deste dispositivo*. Previsto: gráficos de 1 h, 24 h e 7 d, serviços systemd e containers Docker, dias dos certificados HTTPS e último backup.
 
-**Extras da plataforma:** widgets na tela inicial (só leitura: estado e número de alertas); bloqueio do app com biometria ou PIN; notificações push sem dados sensíveis no texto por padrão (**precisa do protocolo v2**).
+**Extras da plataforma:** bloqueio do app com PIN e, opcionalmente, biometria (implementado nos celulares; seção 10). Previsto: widgets na tela inicial (só leitura: estado e número de alertas); notificações push sem dados sensíveis no texto por padrão (**precisa do protocolo v2**).
 
-O celular é o dispositivo que lê o QR code do Keel e que delega servidores aos computadores do usuário (seção 6.3). Um computador sem celular pode parear diretamente com um código colado do Keel (seção 6.3).
+O celular é o dispositivo que lê o QR code do Keel e que compartilha servidores com os computadores do usuário (seção 6.3). Um computador sem celular pode parear diretamente com um código colado do Keel (seção 6.3).
 
 ### 5.3 Agente Vigil: Macs e PCs sem Keel (previsto)
 
@@ -145,19 +150,19 @@ Um agente leve, assinado e notarizado (`.pkg` no macOS, `.msi` no Windows) para 
 
 1. Uma vez: no Keel, **Configurações → Vigil → Rede privada da aplicação**, configurar o Tailscale (ou outra rede privada); instalar o Tailscale no celular e fazer login com a mesma conta.
 2. No Keel: **Configurações → Vigil → Parear**, senha e 2FA, escolher o papel. Aparece um QR code.
-3. No celular: **Frota → Parear**, confirmar a lista de verificação da rede privada, ler o código.
+3. No celular: em **Frota**, adicionar um servidor, confirmar a lista de verificação da rede privada, ler o código.
 4. O celular mostra um código de 6 dígitos. No Keel, o administrador confere se é igual e aprova.
 5. O servidor aparece na frota do celular.
 
 Meta: do QR code ao primeiro gráfico em **menos de 60 segundos** (seção 12).
 
-### 6.3 Computador: por delegação ou por código
+### 6.3 Computador: por ligação com o celular ou por código
 
-**Por delegação.** O computador mostra seu próprio QR code com a sua chave pública; o celular pareado lê esse QR code e registra o computador no Keel (`POST /api/vigil/v1/devices`, papel admin). Depois o computador recebe do celular, pela rede local, a vinculação ao servidor, selada com um segredo mostrado só na tela do computador, e então faz seu primeiro pedido assinado a esse servidor. O Keel assina cada delegação, então o computador só aceita servidores que o próprio Keel autorizou para a sua chave (seção 6.1 do contrato). Celular e computador precisam estar na mesma rede local, a menos que os dois estejam na mesma conta Vigil: aí a entrega selada passa pela caixa de correio da conta (seção 6.5). O Keel aceita no máximo 5 computadores por celular.
+**Por ligação direta com o celular (implementado).** Não há relay nem conta online: nada é guardado nos servidores da X Delta Core. No computador, **Ligar telemóvel** mostra uma vez um QR code com a sua chave pública, os seus endereços Tailscale e um segredo; o computador então escuta permanentemente enquanto o Vigil roda (porta TCP 47390, ou uma das nove seguintes). O celular o lê uma vez (**Definições › Computadores**) e o guarda no cofre de chaves do sistema. Sempre que o celular tem um pareamento de Administrador que falta ao computador e o computador está alcançável (mesma rede Tailscale), o celular pede ao Keel desse servidor que registre a chave do computador (`POST /api/vigil/v1/devices`, papel admin); o Keel decide e assina a concessão. O celular sela as concessões com o segredo e as envia ao computador, que confere cada assinatura do Keel (seção 6.1 do contrato) e adiciona os servidores, e então faz seu primeiro pedido assinado a cada um. Isso roda depois de cada pareamento, quando o app volta para o primeiro plano e a cada 2 minutos enquanto está aberto. Os pareamentos de operador não podem ser compartilhados. Remover um servidor no celular o remove também no computador, e revoga no Keel o acesso do próprio computador; o computador informa o que tem. No Windows, a página da ligação oferece **Permitir na firewall** (um pedido de administrador). O Keel aceita no máximo 5 computadores por celular.
 
 **Por código ("Adicionar com código").** Para quem não tem celular. No Keel, o administrador escolhe um código para um computador (senha e 2FA, como sempre) e o copia; ele vale por **5 minutos**, é de uso único e é um segredo durante esse tempo. O computador cola o código, fixa a chave do Keel a partir dele, faz a solicitação como computador e mostra o código de 6 dígitos; o administrador o aprova no Keel. Um computador pareado assim é um dispositivo de primeiro nível: ele não pode delegar servidores a outros dispositivos.
 
-Revogar um celular no Keel revoga também todos os computadores que ele delegou.
+Revogar um celular no Keel revoga também todos os computadores a que ele entregou servidores.
 
 ### 6.4 Perder um dispositivo
 
@@ -165,7 +170,9 @@ O usuário o revoga em **Configurações → Vigil** no Keel (ou a partir de out
 
 ### 6.5 Conta Vigil (opcional)
 
-A conta Vigil mantém a mesma lista de servidores em todos os dispositivos de um usuário e leva a entrega do celular ao computador sem uma rede compartilhada. O design completo está em [account.md](account.md).
+**Status: não está no app.** A conta Vigil online foi retirada do app e do núcleo Rust na 0.2.0; nada no app faz login nem sincroniza, e a ligação direta com o celular (seção 6.3) substituiu a caixa de correio da conta. O que resta é o módulo do lado do servidor (`Xdc.Modules.Vigil` no xdc-api) e o design em [account.md](account.md), mantidos como especificação e para um possível retorno. Os requisitos abaixo descrevem esse design.
+
+A conta Vigil manteria a mesma lista de servidores em todos os dispositivos de um usuário e levaria a entrega do celular ao computador sem uma rede compartilhada. O design completo está em [account.md](account.md).
 
 | # | Requisito |
 |---|---|
@@ -181,7 +188,7 @@ A conta Vigil mantém a mesma lista de servidores em todos os dispositivos de um
 
 | Requisito | Status |
 |---|---|
-| **Abrir Keel** obtém do Keel um link de uso único que faz login do usuário no painel (vale 60 s, uso único). No computador ele abre no navegador | v1 (`POST /api/vigil/v1/dashboard`, operador) |
+| **Abrir Keel** obtém do Keel um link de uso único que faz login do usuário no painel (vale 60 s, uso único). Na 0.2.0 ele abre só pelo túnel do próprio servidor (precisa do Keel 0.9.2 ou mais recente): um dispositivo administrador abre primeiro o túnel de 15 minutos; um dispositivo operador não pode abri-lo. O link abre no navegador do sistema | v1 (`POST /api/vigil/v1/dashboard`, operador; túnel: admin) |
 | **Túnel temporário de acesso ao Keel** para servidores só alcançáveis pelo próprio túnel do Keel: de 5 a 120 minutos, endereço e expiração devolvidos pelo Keel, pode ser fechado antes | v1 (`POST` / `DELETE /api/vigil/v1/tunnel`, admin) |
 | Todo túnel aberto aparece na faixa do notch e na gaveta, com a contagem regressiva e um botão *Fechar* | v1 (lado do cliente) |
 | No computador, portas locais só em `127.0.0.1`, nunca em outra interface | Requisito para qualquer encaminhamento local |
@@ -190,7 +197,7 @@ A conta Vigil mantém a mesma lista de servidores em todos os dispositivos de um
 
 ## 8. Ações rápidas
 
-Todas as ações são **executadas pelo Keel**; o Vigil só pede. O Keel mostra e registra o resultado.
+Todas as ações são **executadas pelo Keel**; o Vigil só pede. O Keel mostra e registra o resultado. Na coluna *Confirmação*, "Biometria" é a meta: hoje as ações que existem pedem um diálogo de confirmação simples, e a biometria por ação está prevista. O celular também tem *Reiniciar projeto*, que coloca na fila do Keel o reinício de um projeto (Keel 0.9.2) após uma confirmação.
 
 | Ação | Computador | Celular | Papel | Confirmação | Status |
 |---|:-:|:-:|---|---|---|
@@ -226,10 +233,10 @@ A especificação também descreve um papel **somente leitura** (só estado e al
 - Todo pedido depois do pareamento leva `X-Vigil-Device`, `X-Vigil-Time`, `X-Vigil-Nonce` e uma `X-Vigil-Signature` Ed25519 sobre método, caminho, hora, nonce e hash do corpo. Nenhum bearer token.
 - Só rede privada (P9): o Keel só responde ao Vigil a partir de faixas de endereços privados. HTTPS onde a rede o oferece (Tailscale Serve), senão HTTP simples na rede privada com um aviso visível; nenhum redirecionamento seguido; respostas com tamanho limitado.
 - Senhas e códigos 2FA vão para o Keel e nunca são guardados pelo Vigil.
-- Guardado no dispositivo, criptografado em repouso: servidores pareados (endereço, chave do Keel fixada, id do dispositivo, papel), preferências, um cache de métricas recentes. Nunca guardado: senhas, códigos 2FA, conteúdo de arquivos, variáveis de ambiente, credenciais de banco de dados.
-- Bloqueio do app com biometria ou PIN; bloqueio automático depois de um tempo em segundo plano (padrão 2 minutos, configurável).
-- Telas sensíveis ocultas no alternador de apps; capturas de tela bloqueadas no Android (`FLAG_SECURE`).
-- Um dispositivo com root ou jailbreak recebe um aviso e, por padrão, não pode executar ações de admin.
+- Guardado no dispositivo, selado pelo cofre de chaves da plataforma: a chave do dispositivo e os servidores pareados (endereço, chave do Keel fixada, id do dispositivo, papel). Previsto: preferências e um cache de métricas recentes. Nunca guardado: senhas, códigos 2FA, conteúdo de arquivos, variáveis de ambiente, credenciais de banco de dados.
+- Bloqueio do app (implementado só nos celulares, não no computador): um PIN cujo tamanho mínimo o Keel fornece e, opcionalmente, biometria; o app bloqueia quando vai para segundo plano, com um intervalo crescente depois de tentativas erradas. Previsto: confirmação biométrica de cada ação e um tempo de bloqueio configurável.
+- Telas ocultas no alternador de apps e capturas de tela bloqueadas no Android (`FLAG_SECURE`); backups desativados.
+- Previsto: um dispositivo com root ou jailbreak recebe um aviso e, por padrão, não pode executar ações de admin.
 - Toda decisão de confiança fica no núcleo Rust compartilhado e é coberta por testes e por vetores de verificação cruzada com o Keel.
 
 ### Privacidade
@@ -238,7 +245,7 @@ A especificação também descreve um papel **somente leitura** (só estado e al
 
 ### Desempenho e calma
 - Custo quase zero em repouso no computador: redesenhar só quando chegam dados novos.
-- Métricas a cada 2 s enquanto uma gaveta ou página de servidor está aberta, a cada 60 s em segundo plano (meta; a API v1 é consultada por polling).
+- Métricas a cada 2 s enquanto uma gaveta ou página de servidor está aberta, a cada 60 s em segundo plano (meta; a API v1 é consultada por polling, e ainda não há sincronização em segundo plano).
 
 ### Acessibilidade
 - Todo estado é indicado pela forma além da cor (ponto, quadrado, vazado, ponto pequeno; texto na legenda).
@@ -246,8 +253,8 @@ A especificação também descreve um papel **somente leitura** (só estado e al
 - Acesso por teclado à gaveta e à barra de comandos no computador.
 
 ### Integridade do código
-- Cada arquivo de código leva uma linha de assinatura `XDC-SIG` (`python scripts/sign.py`), verificada no CI. Os builds de release são assinados (e notarizados no macOS).
-- As **atualizações** só são instaladas quando assinadas com a chave de release da X Delta Core fixada no app, nunca para uma versão mais antiga, e só depois de cada arquivo ser conferido com o manifesto assinado. O usuário escolhe quando instalar; uma atualização no computador que não inicia volta sozinha à versão anterior. O Android usa o instalador do sistema; no iOS, as atualizações vêm da App Store ([arquitetura](architecture.md#updates)).
+- Cada arquivo de código leva uma linha de assinatura `XDC-SIG` (`python scripts/sign.py`), verificada no CI. Os instaladores **ainda não** são assinados com certificado de código (sem certificado do Windows e sem conta Apple Developer), então o SmartScreen e o Gatekeeper avisam na primeira instalação; os builds do Android usam a chave de assinatura dos secrets do CI.
+- As **atualizações** só são instaladas quando assinadas com a chave de release da X Delta Core fixada no app (fixada desde 2026-12-08, então as atualizações no app estão ativas), nunca para uma versão mais antiga, e só depois de cada arquivo ser conferido com o manifesto assinado. O usuário escolhe quando instalar, ou ativa a instalação automática onde a plataforma permite; uma atualização no computador que não inicia volta sozinha à versão anterior. O Android usa o instalador do sistema; no iOS, as atualizações virão da App Store ([arquitetura](architecture.md#updates)).
 
 ## 11. Alertas
 
@@ -281,13 +288,13 @@ Metas da especificação. São objetivos para medir quando o app estiver rodando
 
 ## 13. Marcos
 
-Adaptados do plano de entregas da especificação à stack escolhida (Flutter e um núcleo Rust compartilhado). Cada marco termina com uma verificação que pode ser demonstrada.
+Adaptados do plano de entregas da especificação à stack escolhida (Flutter e um núcleo Rust compartilhado). Cada marco termina com uma verificação que pode ser demonstrada. Estado na 0.2.0: o marco 0 está concluído; os marcos 1 e 3 estão em grande parte construídos (o Windows roda; o app Android está compilado e espera um teste num celular físico); o marco 2 está escrito, mas nunca foi executado num Mac; os marcos 4 a 7 não foram iniciados.
 
 | Marco | Entrega | Concluído quando |
 |---|---|---|
 | **0 · Núcleo e protocolo** | `vigil-core` (QR, pareamento, chaves, pedidos assinados, cliente do Keel), vetores de verificação cruzada, módulo Vigil do Keel | Um dispositivo pareia com um servidor Keel de teste e lê o resumo dele, e o log de auditoria do Keel mostra isso |
-| **1 · Android** | App no celular: pareamento por QR code, Frota, Alertas, Túneis, Conta, cofre de chaves, biometria | Parear um servidor a partir do celular e abrir o Keel por ele |
-| **2 · macOS** | Faixa do notch, legenda, gaveta com anéis, página do servidor, item e painel na barra de menus, delegação a partir do celular | Abrir o Keel de um servidor remoto em 2 cliques, sem nenhuma porta aberta nele |
+| **1 · Android** | App no celular: pareamento por QR code, Frota, Alertas, Configurações, cofre de chaves, bloqueio do app com PIN e biometria, ligação com os computadores do usuário | Parear um servidor a partir do celular e abrir o Keel por ele |
+| **2 · macOS** | Faixa do notch, legenda, gaveta com anéis, página do servidor, item e painel na barra de menus, ligação com o celular | Abrir o Keel de um servidor remoto em 2 cliques, sem nenhuma porta aberta nele |
 | **3 · Windows** | Cápsula, legenda, gaveta, menu da bandeja, Windows Hello | Paridade com o macOS |
 | **4 · Revisão de segurança** | Revisão de segurança externa e teste de intrusão do protocolo e dos apps | Nenhuma descoberta crítica ou alta em aberto |
 | **5 · Protocolo v2** | Relay para servidores sem endereço público, push criptografado, ações rápidas além da v1, papel somente leitura, respostas assinadas | Acordado e implementado no Vigil e no Keel juntos |
@@ -300,7 +307,7 @@ Adaptados do plano de entregas da especificação à stack escolhida (Flutter e 
 |---|---|---|
 | Notch no macOS | A Apple não tem API oficial para o notch | A própria janela sem bordas do app acima da barra de menus, posicionada com as áreas superiores auxiliares da tela, deixando passar os cliques fora da faixa; uma cápsula em telas sem notch |
 | Ed25519 e cofres de chaves em hardware | O Secure Enclave só assina com P-256; Ed25519 no Android Keystore depende do aparelho | A semente Ed25519 é selada pelo cofre de chaves da plataforma e usada só dentro do núcleo Rust para assinar (veja a [arquitetura](architecture.md#keys-and-keystores)) |
-| Delegação ao computador sem rede em comum | A entrega precisa do celular e do computador na mesma rede local | O contrato 6.1 cobre o caso local; com a conta Vigil opcional, a entrega selada passa pela caixa de correio da conta; um computador sem celular pode parear com um código do Keel |
+| Ligação com o computador sem rede em comum | A ligação entre celular e computador precisa que os dois dispositivos se alcancem, na prática na mesma rede Tailscale | O contrato 6.1 cobre a delegação; a caixa de correio da conta que a levaria a outros lugares não está no app; um computador sem celular pode parear com um código do Keel |
 | Autenticidade das respostas depois do pareamento | A v1 assina os pedidos, não as respostas; as respostas dependem do TLS | Proposto para a v2: o Keel assina as respostas com sua chave de identidade |
 | Painéis autoassinados | Um painel com certificado autoassinado não pode ser alcançado | Opção para a v2: levar um hash da chave TLS no QR code |
 | Revisão nas lojas de apps | Apps com terminal e túneis podem ser questionados | Terminal só no computador; no iOS, túneis só para a visualização do Keel dentro do app |

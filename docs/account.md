@@ -9,16 +9,17 @@
 
 <img src="assets/v1/page-account-en.svg" width="100%" alt="XDC Vigil · Account — every device, one list. Optional account: encrypted server list, device approval, hand-off to the computer."/>
 
-# Vigil account (historical specification)
+# Vigil account (specification, not in the app)
 
-The current app pairs phones and computers directly by QR code and has no Vigil account.
-See the [current device-link flow](../app/README.md#flows). The account design below is retained for reference.
+> **Status: not part of the app.** This is the specification of the server-side module (`Xdc.Modules.Vigil` in xdc-api) that the current app has not used since 0.2.0. The app has no account: nothing in it signs in, syncs a server list or uses the account mailbox. The account code was removed from the app and from the Rust core. The design is kept as the reference for the server module and its test vectors, and for a possible return.
+>
+> What replaced it is the direct phone-to-computer link ("Ligar telemóvel" on the computer, "Computadores" on the phone): no account and no relay, nothing stored on X Delta Core servers. See [Flows in the app README](../app/README.md#flows). Everything below describes the design and the server module, not behaviour of the app today.
 
 <img src="assets/v1/flow-account-en.svg" width="100%" alt="Vigil account: sign in with Google or the X Delta Core account, the new device waits, both screens show the same 6 digits and a trusted device approves it, the server list stays encrypted, and the phone hands servers to the computer through the account mailbox."/>
 
-The Vigil account is **optional**. It syncs the list of servers between the user's own devices and lets the phone hand a server to the desktop without being on the same network. The app works fully without it.
+The Vigil account was designed as **optional**: it would sync the list of servers between the user's own devices and let the phone hand a server to the desktop without being on the same network. The app works fully without it, and since 0.2.0 it does not include it at all.
 
-The backend is the `vigil` module of xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL). The client is `core/src/account.rs` (requests and the account client), `core/src/vault.rs` (vault crypto) and `core/src/link.rs` (adding a device), bridged to the Flutter app.
+The backend is the `vigil` module of xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL), which is still in xdc-api (enabled with `VIGIL_ENABLED`). The client was `account.rs` (requests and the account client), `vault.rs` (vault crypto) and `link.rs` (adding a device) in the Rust core; these files no longer exist in `core/src`. The only client-side leftovers are the test vectors and their generator (section 10).
 
 ## 1. Rules
 
@@ -242,9 +243,11 @@ Limits: messages expire after **10 minutes**; body at most **64 KiB**; at most 1
 
 Server: `VIGIL_ENABLED=true`, `ConnectionStrings__Vigil`, `API_ORIGIN`, `DATA_ENCRYPTION_KEY`, `VIGIL_GOOGLE_CLIENT_ID`, `VIGIL_GOOGLE_CLIENT_SECRET`; for the X Delta Core account, `XDC_SITE_ENABLED=true` and `ConnectionStrings__Default`. Migrations: `dotnet Xdc.Api.dll migrate vigil`.
 
-App: the account server is `https://api.xdeltacore.com` (build-time `--dart-define=VIGIL_ACCOUNT_URL=...` overrides it in debug builds only).
+App: none. The 0.2.0 app does not connect to the account server. In the earlier design the app used `https://api.xdeltacore.com` (overridable by a build-time `--dart-define=VIGIL_ACCOUNT_URL=...` in debug builds only).
 
 ## 12. Not in v1
+
+Besides the app no longer including the account, the design left out:
 
 - iOS uses the same loopback sign-in for now; ASWebAuthenticationSession with `vigil://account` is planned and already accepted by the backend.
 - Push notifications for link requests and mailbox messages (the app polls while it is open).

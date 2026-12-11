@@ -9,13 +9,17 @@
 
 <img src="../assets/v1/page-account-br.svg" width="100%" alt="XDC Vigil · Conta — todos os dispositivos, uma só lista. Conta opcional: lista de servidores criptografada, aprovação de dispositivos, entrega ao computador."/>
 
-# Conta Vigil (v1)
+# Conta Vigil (especificação, não está no app)
+
+> **Status: não faz parte do app.** Esta é a especificação do módulo do lado do servidor (`Xdc.Modules.Vigil` na xdc-api) que o app atual não usa desde a 0.2.0. O app não tem conta: nada nele faz login, sincroniza uma lista de servidores ou usa a caixa de correio da conta. O código da conta foi retirado do app e do núcleo Rust. O design é mantido como referência para o módulo do servidor e seus vetores de teste, e para um possível retorno.
+>
+> O que a substituiu é a ligação direta entre celular e computador ("Ligar telemóvel" no computador, "Computadores" no celular): sem conta e sem relay, nada guardado nos servidores da X Delta Core. Veja [Fluxos no README do app](../../app/README.md#flows). Tudo abaixo descreve o design e o módulo do servidor, não o comportamento do app hoje.
 
 <img src="../assets/v1/flow-account-br.svg" width="100%" alt="Conta Vigil: login com o Google ou com a conta X Delta Core, o novo dispositivo espera, as duas telas mostram os mesmos 6 dígitos e um dispositivo confiável o aprova, a lista de servidores continua criptografada, e o celular entrega servidores ao computador pela caixa de correio da conta."/>
 
-A conta Vigil é **opcional**. Ela sincroniza a lista de servidores entre os dispositivos do próprio usuário e permite que o celular entregue um servidor ao computador sem estar na mesma rede. O app funciona por completo sem ela.
+A conta Vigil foi projetada como **opcional**: ela sincronizaria a lista de servidores entre os dispositivos do próprio usuário e permitiria que o celular entregasse um servidor ao computador sem estar na mesma rede. O app funciona por completo sem ela e, desde a 0.2.0, nem a inclui.
 
-O backend é o módulo `vigil` da xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL). O cliente é `core/src/account.rs` (pedidos e o cliente da conta), `core/src/vault.rs` (criptografia do cofre) e `core/src/link.rs` (adicionar um dispositivo), ligados ao app Flutter pela ponte.
+O backend é o módulo `vigil` da xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL), que continua na xdc-api (ativado com `VIGIL_ENABLED`). O cliente era `account.rs` (pedidos e o cliente da conta), `vault.rs` (criptografia do cofre) e `link.rs` (adicionar um dispositivo) no núcleo Rust; esses arquivos não existem mais em `core/src`. Os únicos restos do lado do cliente são os vetores de teste e o gerador deles (seção 10).
 
 ## 1. Regras
 
@@ -239,9 +243,11 @@ Limites: as mensagens expiram depois de **10 minutos**; corpo de no máximo **64
 
 Servidor: `VIGIL_ENABLED=true`, `ConnectionStrings__Vigil`, `API_ORIGIN`, `DATA_ENCRYPTION_KEY`, `VIGIL_GOOGLE_CLIENT_ID`, `VIGIL_GOOGLE_CLIENT_SECRET`; para a conta X Delta Core, `XDC_SITE_ENABLED=true` e `ConnectionStrings__Default`. Migrações: `dotnet Xdc.Api.dll migrate vigil`.
 
-App: o servidor da conta é `https://api.xdeltacore.com` (`--dart-define=VIGIL_ACCOUNT_URL=...` no momento do build o substitui, só em builds de debug).
+App: nenhum. O app da 0.2.0 não se conecta ao servidor da conta. No design anterior, o app usava `https://api.xdeltacore.com` (substituível por `--dart-define=VIGIL_ACCOUNT_URL=...` no momento do build, só em builds de debug).
 
 ## 12. Fora da v1
+
+Além de o app não incluir mais a conta, o design deixou de fora:
 
 - O iOS usa por enquanto o mesmo login por loopback; ASWebAuthenticationSession com `vigil://account` está previsto e já é aceito pelo backend.
 - Notificações push para pedidos de vinculação e mensagens da caixa de correio (o app faz consultas enquanto está aberto).

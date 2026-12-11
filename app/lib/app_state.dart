@@ -243,6 +243,22 @@ class AppState extends ChangeNotifier {
     await phoneLink?.serverRemoved(server);
   }
 
+  /// "Pausar alertas": until this moment the desktop capsule stays quiet (no message in the strip). Local only:
+  /// Keel keeps recording alerts and the numbers stay on screen.
+  DateTime? alertsPausedUntil;
+
+  bool get alertsPaused => alertsPausedUntil?.isAfter(DateTime.now()) ?? false;
+
+  void pauseAlerts([Duration duration = const Duration(hours: 1)]) {
+    alertsPausedUntil = DateTime.now().add(duration);
+    notifyListeners();
+  }
+
+  void resumeAlerts() {
+    alertsPausedUntil = null;
+    notifyListeners();
+  }
+
   /// Servers whose last refresh did not reach them at all (no connection), as opposed to an error answer.
   final Set<String> unreachable = {};
 

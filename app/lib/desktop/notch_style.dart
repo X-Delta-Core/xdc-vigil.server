@@ -27,10 +27,11 @@ abstract final class NotchSizes {
   static const cameraGap = 190.0;
 
   /// Capsule (Windows, Macs without a notch): 30 tall, 10 below the top edge.
-  static const capsuleHeight = 30.0;
+  static const capsuleHeight = 38.0;
   static const capsuleTop = 10.0;
 
-  static const legendWidth = 420.0;
+  /// Hover island (rich summary with quick actions) under the capsule.
+  static const legendWidth = 460.0;
   static const drawerWidth = 960.0;
   static const serverPageHeight = 820.0;
   static const sheetHeight = 660.0;
@@ -168,17 +169,21 @@ class SiteGlyph extends StatelessWidget {
 
 /// Small ring at the right of the strip: share of the fleet in contact right now.
 class FleetRing extends StatelessWidget {
-  const FleetRing(this.fraction, {super.key, this.size = 14});
+  const FleetRing(this.fraction, {super.key, this.size = 14, this.colour});
   final double fraction;
   final double size;
 
+  /// Overrides the colour that otherwise follows [fraction] (the capsule colours it by the fleet's worst state).
+  final Color? colour;
+
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _FleetRingPainter(fraction));
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _FleetRingPainter(fraction, colour));
 }
 
 class _FleetRingPainter extends CustomPainter {
-  _FleetRingPainter(this.fraction);
+  _FleetRingPainter(this.fraction, this.colourOverride);
   final double fraction;
+  final Color? colourOverride;
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -190,13 +195,13 @@ class _FleetRingPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = NotchColors.uptimeTrack);
     if (fraction > 0) {
-      final colour = fraction >= 1 ? VigilColors.ok : (fraction >= 0.5 ? VigilColors.warn : VigilColors.critical);
+      final colour = colourOverride ?? (fraction >= 1 ? VigilColors.ok : (fraction >= 0.5 ? VigilColors.warn : VigilColors.critical));
       canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * fraction.clamp(0, 1), false, paint..color = colour);
     }
   }
 
   @override
-  bool shouldRepaint(_FleetRingPainter old) => old.fraction != fraction;
+  bool shouldRepaint(_FleetRingPainter old) => old.fraction != fraction || old.colourOverride != colourOverride;
 }
 
 /// Segmented control (drawer: 28 tall).

@@ -56,10 +56,12 @@ A segunda coluna é a constante em `VigilColors` (`app/lib/theme.dart`); um tra�
 | `ivory` | `ivory` | `#C9CED0` | O anel da memória |
 | `text-soft` | (literal em `InfoPanel`) | `#C6CCC8` | Texto corrido em cards e painéis de informação |
 | `text-2` | `muted` | `#8C9699` | Texto secundário, símbolos em repouso |
-| `gold` | `gold` | `#DFBD72` | Destaque: botão principal, rótulos de etapas, anel da CPU, links, progresso, anel de foco |
+| `gold` | `gold` | `#E2C385` | Destaque: botão principal, rótulos de etapas, anel da CPU, links, progresso, aba ativa, bordas de vidro |
 | `gold-light` | - | `#F0D69F` | Texto dourado sobre superfícies escuras, realces (imagens da documentação) |
 | `gold-deep` | - | `#A58D62` | Pontas de gradientes, rótulos dourados discretos (imagens da documentação) |
-| `on-gold` | `goldInk` | `#14110A` | Texto sobre preenchimento dourado |
+| `on-gold` | `goldInk` | `#141008` | Texto sobre preenchimento dourado |
+
+O celular também desenha dois efeitos definidos em `theme.dart`, que não são tokens próprios: o `VigilGlass`, o material translúcido "Liquid Glass" (desfoque de fundo de 22 px, preenchimento em gradiente de grafite a dourado com cerca de 87 % de opacidade e uma borda de 1 px em `gold` com cerca de 33 %), e o `VigilBackdrop`, um gradiente radial de grafite quente (`#2C2418`, `#141718` e depois `bg`) atrás das telas do celular.
 
 ### Estados
 
@@ -110,9 +112,9 @@ Verificado com a fórmula da WCAG 2.1 contra cada fundo sobre o qual a cor é de
 | `text` sobre `bg` / `surface` / `surface-2` | 17.22 / 16.38 / 15.58 |
 | `text-soft` sobre `surface` | 11.63 |
 | `text-2` sobre `bg` / `surface` / `surface-2` / `notch` | 6.59 / 6.27 / 5.96 / 6.94 |
-| `gold` sobre `bg` / `surface` / `notch` | 11.08 / 10.54 / 11.66 |
+| `gold` sobre `bg` / `surface` / `notch` | 11.76 / 11.19 / 12.38 |
 | `gold-deep` sobre `surface` / `surface-2` | 5.95 / 5.66 |
-| `on-gold` sobre `gold` | 10.46 |
+| `on-gold` sobre `gold` | 11.18 |
 | `ok` / `warn` / `crit` / `maint` sobre `surface` | 10.33 / 10.24 / 10.40 / 7.77 |
 | `ok` / `warn` / `crit` sobre `notch` | 11.43 / 11.34 / 11.51 |
 | Texto do chip de status sobre o seu próprio preenchimento de 10 % (`ok` / `warn` / `crit` / `maint`) | 8.72 / 8.61 / 8.75 / 6.74 |
@@ -214,10 +216,10 @@ No computador, o Vigil não tem uma janela comum: ele é esta faixa, sempre vis�
   - um campo de busca (44 px, raio 15) pelo nome ou endereço de um servidor, com a tecla "Ctrl Alt V"; Enter abre o primeiro resultado;
   - rodapé: a legenda dos anéis (Disco, Memória, CPU, de fora para dentro) e "Pedidos assinados · rede privada".
 - **Página do servidor (na gaveta):** "‹ Frota", um anel de 132 px, o nome (28 px), uma pill de status, hardware e sistema, versão do Keel, host, tempo ligado e papel; **Abrir Keel**, **Túnel 15 min** (só Administrador) e **Remover** (com uma barra de confirmação); abas **Desempenho**, **Alertas** e **Acesso**.
-- **Sheets (na gaveta, 660 px de altura, "‹ Frota" para voltar):** **Adicionar servidor** (a verificação da rede privada e dois cards, "Receber de um telemóvel" e "Adicionar com código"), **Conta Vigil**, **Definições** e **Análise da frota**.
-- **Definições:** "Iniciar com o Windows" / "Abrir o Vigil ao iniciar sessão" (desativado por padrão), Conta Vigil, a versão e **Atualizações**, e **Sair do Vigil** em `crit`.
+- **Sheets (na gaveta, 660 px de altura, "‹ Frota" para voltar):** **Adicionar servidor** (a verificação da rede privada e dois cards, "Receber de um telemóvel" e "Adicionar com código"), **Ligar telemóvel** (o QR code da ligação direta entre celular e computador), **Definições** e **Análise da frota**.
+- **Definições:** seções Arranque ("Iniciar com o Windows" / "Abrir o Vigil ao iniciar sessão", desativado por padrão), Telemóvel (**Ligar telemóvel**), **Atualizações** e **Serviços de IA**, e **Sair do Vigil** em `crit`.
 - **Análise da frota:** uma tabela com os valores atuais de cada servidor (estado, CPU, memória, disco, sites) e a frase da frota. Períodos, gráficos, histórico e um relatório em PDF estão previstos.
-- **Bandeja e barra de menus:** o Windows mostra o ícone do app na área de notificação (um clique abre a gaveta; o tooltip é a frase da frota; um balão genérico num novo alerta crítico). O macOS mostra a marca do Vigil na barra de menus. Os dois menus: **Abrir a frota**, **Adicionar servidor (código)**, **Conta Vigil**, **Definições**, **Sair do Vigil**.
+- **Bandeja e barra de menus:** o Windows mostra o ícone do app na área de notificação (um clique abre a gaveta; o tooltip é a frase da frota; um balão genérico num novo alerta crítico). O macOS mostra a marca do Vigil na barra de menus. Os dois menus: **Abrir a frota**, **Adicionar servidor (código)**, **Ligar telemóvel**, **Definições**, **Sair do Vigil**.
 
 ### Anel do servidor
 
@@ -231,7 +233,7 @@ No computador, o Vigil não tem uma janela comum: ele é esta faixa, sempre vis�
 
 ### Fotos das máquinas
 
-Cada máquina aparece com uma **foto do seu tipo**, o `server.hardware.kind` que o Keel informa: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, e `unknown` para qualquer outro. O Keel detecta o tipo e um administrador pode corrigi-lo no Keel; o Vigil não tem seletor próprio. As fotos são recortes em PNG transparente em `app/assets/servers/<kind>.png`, de 1024 px, gerados por `tools/server_photos.py` a partir de fotos do Unsplash (Unsplash License, créditos em `app/assets/servers/CREDITS.md`): o fundo é removido com rembg, os buracos são preenchidos e a imagem é cortada. `vps`, `cloud` e `unknown` são recortes arredondados e com bordas suavizadas de uma foto de data center, já que a máquina real não pode ser vista, e `container` usa a imagem de `vps`.
+Cada máquina aparece com uma **foto do seu tipo**, o `server.hardware.kind` que o Keel informa: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, e `unknown` para qualquer outro. O Keel detecta o tipo e um administrador pode corrigi-lo no Keel; o Vigil não tem seletor próprio. As imagens são recortes em PNG transparente em `app/assets/servers/<kind>.png`, geradas para o Vigil com o OpenAI ImageGen (como foram feitas, e os créditos das fotos do Unsplash do conjunto anterior, estão em `app/assets/servers/CREDITS.md`). `tools/server_photos.py` documenta como esse conjunto anterior de fotos foi preparado.
 
 - A foto é a mesma para todos os estados; o estado é dado pelo anel e pelo rótulo em volta dela.
 - Ela fica dentro dos anéis e na página do servidor, sobre qualquer fundo, e é decodificada no tamanho em que é mostrada. A faixa do desktop mostra símbolos, não fotos.
@@ -274,18 +276,12 @@ Abas em pill: a ativa com texto `gold` sobre preenchimento dourado de 14 % e bor
 
 O código de 6 dígitos é mostrado em dois grupos de três. No app (`pair_screen.dart`) cada dígito tem sua própria caixa: 46 por 62 px, preenchimento `surface`, borda `line-strong`, raio 14, o dígito em mono 28 px 500 em `text`, com um espaço de 14 px entre os grupos e a instrução acima: compare o código com o que aparece no Keel e depois aprove lá. As ilustrações mostram a aparência prevista: `042 917` em JetBrains Mono 600, `gold`, num só card com borda dourada.
 
-### Conta Vigil, aprovação de dispositivos e código do computador
+### Ligação com o computador e código do computador
 
-Três telas adicionadas com a conta opcional e o código do computador (`account_screen.dart`, `desktop_code_screen.dart`). Elas usam os mesmos tokens e componentes do resto do app; o que é próprio delas:
+O app não tem conta Vigil desde a 0.2.0, então as telas de login, sincronização e aprovação de dispositivos descritas no design anterior (veja [account.md](account.md)) não estão no app. Dois fluxos usam os mesmos tokens e componentes do resto do app (`computers_screen.dart` e `phone_link_page.dart` para a ligação direta entre celular e computador, `desktop_code_screen.dart` para o código do computador); o que é próprio deles:
 
-- **Código da conta (`SasCode`).** O código de 6 dígitos que o novo dispositivo e o dispositivo que aprova mostram, numa linha em dois grupos (`123 456`), mono 44 px 800, `gold`, espaçamento entre letras 6 (10.54:1 sobre `surface`). Embaixo dele, uma instrução: confira se o outro dispositivo mostra exatamente o mesmo código antes de aprovar lá. O dispositivo que aprova oferece **Os códigos são iguais · Aprovar** (principal) e **Recusar** (secundário). O código de pareamento do Keel mantém os dígitos em caixas descritos acima, porque o usuário o compara com a tela do Keel, não com outro dispositivo Vigil.
-- **Botões de login.** O botão do Google segue o próprio botão escuro do Google: preenchimento `#131314`, borda `#8E918F`, texto `#E3E3E3` 16 px 600 (14.47:1), a marca do Google em quatro cores, a altura de 54 px do app e raio 16. O botão da X Delta Core é um botão secundário. Não há outro provedor.
-- **Ícone da conta** na barra superior da lista de servidores, com um selo `gold` quando um novo dispositivo está esperando aprovação.
-- **Estado da sincronização:** um card com um ícone de nuvem em `ok` (sincronizado, com o horário) ou `warn` (ainda não sincronizado).
-- **Em outros dispositivos:** embaixo dos servidores pareados, um eyebrow "Noutros dispositivos" (em outros dispositivos) e uma linha por servidor que só outros dispositivos da conta têm: um ícone de servidor em `text-2`, o nome, "host · em <devices>" e um cadeado. Num computador, a linha acrescenta "a chegar do telemóvel" (chegando do celular) quando o celular é administrador, ou "abrir no telemóvel para autorizar" (abrir no celular para autorizar) quando não é. Essas linhas não têm estado e não fazem nada quando tocadas.
-- **Entregas aos computadores** (celular): uma linha por servidor e computador, com um ícone de estado: check em `ok` (entregue), relógio em `gold` (esperando), bloqueio em `text-2` (só operador), erro em `crit` (falhou), e o motivo em palavras.
+- **Ligação celular-computador.** No computador, **Ligar telemóvel** mostra um QR code na gaveta; no celular, **Definições › Computadores** o lê uma vez e lista os computadores ligados. Nenhum código é comparado entre os dois dispositivos Vigil; o Keel decide e assina o que é delegado.
 - **Tela do código do computador:** eyebrow, título, as etapas para criar o código no Keel, um campo de texto para o código (`vigil://pair?...`) com um botão **Colar**, o nome do dispositivo e **Continuar**; depois o código de pareamento do Keel descrito acima enquanto se espera a aprovação do Keel; depois "Servidor adicionado." com uma nota de que este computador não pode autorizar outros dispositivos.
-- **Avisos** usam um painel de informação em `warn` (perder todos os dispositivos perde a lista criptografada); as ações destrutivas da conta (remover um dispositivo, apagar a conta, começar do zero) usam texto `crit` e um diálogo de confirmação.
 
 ### Rede privada
 
@@ -294,7 +290,7 @@ Três telas adicionadas com a conta opcional e o código do computador (`account
 
 ### Confirmação
 
-Previsto: uma sheet embutida na gaveta ou uma bottom sheet no celular: o que vai acontecer ("Reiniciar nginx em prod-web-01?"), onde fica registrado ("Fica no log de auditoria do Keel"), e depois o pedido de biometria. Ações críticas acrescentam o código 2FA e, para reiniciar um servidor, digitar o nome dele. Hoje o app pede uma caixa de confirmação antes de desparear um servidor e antes das ações destrutivas da conta.
+Previsto: uma sheet embutida na gaveta ou uma bottom sheet no celular: o que vai acontecer ("Reiniciar nginx em prod-web-01?"), onde fica registrado ("Fica no log de auditoria do Keel"), e depois o pedido de biometria. Ações críticas acrescentam o código 2FA e, para reiniciar um servidor, digitar o nome dele. Hoje o app pede uma caixa de confirmação simples antes de desparear um servidor e antes de reiniciar um projeto. Nos celulares, um PIN opcional e a biometria bloqueiam o app inteiro (`device_lock.dart`), mas não são pedidos a cada ação.
 
 ## Iconografia
 
@@ -310,11 +306,11 @@ Previsto: uma sheet embutida na gaveta ou uma bottom sheet no celular: o que vai
 <a name="in-the-app-today"></a>
 ## No app hoje
 
-A versão 0.1.0 segue exatamente os tokens de cor (`app/lib/theme.dart` e `app/lib/desktop/notch_style.dart` guardam os valores das tabelas acima). Estas partes deste documento ainda não estão construídas:
+A versão 0.2.0 segue os tokens de cor (`app/lib/theme.dart` e `app/lib/desktop/notch_style.dart` guardam os valores das tabelas acima). Ela tem a identidade dourada, uma barra de abas flutuante "Liquid Glass" no celular (Frota, Alertas, Definições, construída sobre o `VigilGlass`), os anéis do servidor em volta da foto de uma máquina, e a faixa do notch e a cápsula no desktop. Estas partes deste documento ainda não estão construídas:
 
 - o tema claro (o app é só escuro);
 - as fontes Manrope, Fraunces e JetBrains Mono (o app usa a fonte da plataforma e `monospace`);
-- no celular: as abas, os chips de status, os blocos de indicadores e a sheet de confirmação;
+- no celular: os chips de status, os blocos de indicadores (os contadores da frota são uma forma mais simples) e a sheet de confirmação;
 - na faixa do desktop: os símbolos de manutenção e túnel e a saúde por site; a abertura animada a partir da faixa e as sombras na legenda e na gaveta; o painel na barra de menus com mini anéis;
 - na gaveta: os períodos da análise, os gráficos e um relatório em PDF; as abas Discos, Serviços e Ações e o Terminal; mais configurações (limites, aparência, som, atalho);
 - o estado `maint`, que está definido mas ainda não aparece em lugar nenhum.

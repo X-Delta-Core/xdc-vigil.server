@@ -187,6 +187,6 @@ void main() {
     expect(find.text('Definições'), findsOneWidget);
     await tester.drag(find.byKey(const Key('fleet-list')), const Offset(0, -500));
     await tester.pumpAndSettle();
-    expect(find.text('Emparelhar'), findsOneWidget);
+    expect(find.text('Emparelhar servidor'), findsOneWidget);
   });
 }

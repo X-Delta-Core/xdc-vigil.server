@@ -46,7 +46,7 @@ cargo test --manifest-path core/Cargo.toml --no-default-features    # pure logic
 pip install cryptography
 python tools/gen_vectors.py --check
 python tools/gen_update_vector.py --check                           # update signature, same as scripts/release.py
-python tools/gen_account_vectors.py --check                         # Vigil account (cargo test also reads them)
+python tools/gen_account_vectors.py --check                         # Vigil-Konto (nur Spezifikation; seit 0.2.0 nutzen weder die Kerntests noch die CI sie)
 
 # Signatures
 python scripts/sign.py            # adds the XDC-SIG line to new files
@@ -58,11 +58,11 @@ Die Flutter-App liegt in `app/` und erreicht den Kern über `flutter_rust_bridge
 1. Führe im Wurzelverzeichnis des Repositorys `scripts/codegen.ps1` (Windows) oder `sh scripts/codegen.sh` (macOS, Linux) aus, um die Bindings zu erzeugen.
 2. In `app/`: `flutter run -d macos`, `-d windows` oder ein Android-Gerät.
 
-Nach einer Änderung an der Rust-API in `app/rust/src/api/` führe das Codegen-Skript erneut aus. Um das Vigil-Konto gegen einen anderen Kontoserver zu testen, nimmt ein Debug-Build `--dart-define=VIGIL_ACCOUNT_URL=<url>` (Release-Builds nutzen immer `https://api.xdeltacore.com`); `--dart-define=VIGIL_DEMO=true` startet die App mit Demodaten und ohne Konto. Mehr Details, auch dazu, wie Releases gebaut und signiert werden, stehen in `app/README.md`.
+Nach einer Änderung an der Rust-API in `app/rust/src/api/` führe das Codegen-Skript erneut aus. Die App hat seit 0.2.0 kein Vigil-Konto; `--dart-define=VIGIL_DEMO=true` startet sie mit Demodaten (falsche `demo-*.example`-Server, kein Netzwerk). Mehr Details, auch dazu, wie Releases gebaut und signiert werden, stehen in `app/README.md`.
 
 ### Releases (nur der Autor)
 
-Ein Release wird veröffentlicht, indem ein Tag `vX.Y.Z` gepusht wird, der gleich `version:` in `app/pubspec.yaml` und `appVersion` in `app/lib/version.dart` ist. Der Workflow `Release` baut die Assets für Windows, macOS und Android, signiert das Update-Manifest mit dem Release-Schlüssel (`python scripts/release.py sign`), prüft die Signatur gegen den in die App eingebauten Schlüssel und veröffentlicht das GitHub Release. Er bricht ab, wenn in `core/src/update.rs` kein Release-Schlüssel gepinnt ist. Zum Schlüssel siehe [SECURITY.md](SECURITY.md#release-key).
+Ein Release wird veröffentlicht, indem ein Tag `vX.Y.Z` gepusht wird, der gleich `version:` in `app/pubspec.yaml` und `appVersion` in `app/lib/version.dart` ist. Der Workflow `Release` baut die Assets für Windows, macOS und Android, signiert das Update-Manifest mit dem Release-Schlüssel (`python scripts/release.py sign`), prüft die Signatur gegen den in die App eingebauten Schlüssel und veröffentlicht das GitHub Release. Er bricht ab, wenn in `core/src/update.rs` kein Release-Schlüssel gepinnt ist. Unabhängig davon veröffentlicht jeder Push auf `main`, der `app/`, `core/` oder die Workflows berührt, automatisch ein Prototyp-Release (`v<version>-proto.<run>`), mit dem Release-Schlüssel signiert, wenn das Secret existiert; nur die neuesten fünf bleiben erhalten. Zum Schlüssel siehe [SECURITY.md](SECURITY.md#release-key).
 
 | Ordner | Was er enthält |
 |---|---|

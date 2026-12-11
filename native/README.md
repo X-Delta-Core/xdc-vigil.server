@@ -39,5 +39,5 @@ borderless, transparent, level above the menu bar, on every Space and in full-sc
 the Flutter window replaces it so the strip and the drawer are one surface. It is kept for its `StateMark`
 reference shapes, which the Flutter glyphs (`app/lib/desktop/notch_style.dart`) follow.
 
-**Status:** the Windows side is built and running on Windows 10. The macOS side has not been compiled yet
-(it needs a Mac); CI builds it on macOS runners.
+**Status:** the Windows side is built and running on Windows 10 and 11 (CI on `windows-2022`). The macOS side is
+built by CI on GitHub macOS runners but has not been run or tested on a real Mac.

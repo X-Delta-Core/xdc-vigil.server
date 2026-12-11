@@ -6,7 +6,7 @@ SAS, request signing, HTTPS client, update signatures) runs in the Rust core (`.
 
 | Path | What |
 |---|---|
-| `lib/core/` | `VigilCore` interface, `RustCore` (real), `DemoCore` (fake data), keystore wrapper, LAN hand-off |
+| `lib/core/` | `VigilCore` interface, `RustCore` (real), `DemoCore` (fake data), keystore wrapper, phone-to-computer hand-off transport |
 | `lib/screens/` | Server list, server page, phone pairing, desktop add flow, phone delegation |
 | `lib/widgets/` | Server photos and rings |
 | `lib/update/` | Signed updates: check, download, verify, install, rollback |
@@ -22,8 +22,10 @@ publica automaticamente um novo protótipo ("Vigil <versão> (protótipo)"). O p
 (sem certificado de assinatura nem conta Apple Developer), por isso o sistema avisa na primeira instalação. O
 SHA-256 de cada ficheiro está em `vigil-update.json`.
 
-Enquanto não houver chave de lançamento, as atualizações dentro da aplicação estão desligadas: para atualizar,
-transfira e instale o protótipo mais recente por cima do anterior (no Android, veja o passo 1).
+A chave de lançamento já está fixada no núcleo (`core/src/update.rs`), por isso a aplicação aceita atualizações
+com manifesto assinado (as versões publicadas com a etiqueta `vX.Y.Z`). Os protótipos automáticos não levam
+assinatura (`vigil-update.json.sig`) quando o segredo `VIGIL_RELEASE_KEY` não existe: nesse caso a aplicação recusa
+a atualização e deve transferir e instalar o protótipo mais recente por cima do anterior (no Android, veja o passo 1).
 
 **Windows 10/11** (`Vigil-Setup-x64.exe`, sem permissões de administrador)
 
@@ -167,10 +169,10 @@ variants are generated from it with `python tools/app_icons.py`.
 
 Keel reports the machine type in `server.hardware.kind` (summary and approved pair status). The Rust core
 parses it tolerantly (`core/src/model.rs`): an unknown kind, a wrong type or no `hardware` at all (older Keel)
-is `unknown`. The app shows `assets/servers/<kind>.jpg` in the server list, on the server page and, on macOS,
-in the notch strip; `vps` and `cloud` show a data centre, `container` the same photo as `vps`, `unknown` a
-neutral server. The last known value is stored with the server so the photo is right offline. To replace a
-photo, update `tools/server_photos.py` and `assets/servers/CREDITS.md` together.
+is `unknown`. The app shows `assets/servers/<kind>.png` in the server list, on the server page and in the
+desktop drawer (the strip itself draws glyphs); The 15 images are generated (see `assets/servers/CREDITS.md`; `unknown` is a neutral
+server). The last known value is stored with the server so the photo is right offline. To replace one, update
+`assets/servers/CREDITS.md` with it (`tools/server_photos.py` prepared the earlier Unsplash set).
 
 ## Updates
 
@@ -216,8 +218,9 @@ foreground. On Android, when "Install unknown apps" is not allowed yet, the veri
 Release keys:
 
 - `python scripts/release.py keygen <path outside the repo>` creates the key pair. Put the printed public key
-  in `RELEASE_KEYS` (`core/src/update.rs`) and the private seed in the GitHub secret `VIGIL_RELEASE_KEY`. While
-  `RELEASE_KEYS` is empty, release builds refuse every update and do not check.
+  in `RELEASE_KEYS` (`core/src/update.rs`) and the private seed in the GitHub secret `VIGIL_RELEASE_KEY`. Release
+  key 1 (2026-12-08) is already pinned; if `RELEASE_KEYS` were empty, release builds would refuse every update and
+  not check.
 - Never commit a private key (`scripts/release.py` refuses to write one inside the repository).
 - For local testing, debug builds also trust `VIGIL_DEV_UPDATE_KEY` (public key, set when compiling):
   `$env:VIGIL_DEV_UPDATE_KEY = '<public key>'` before `flutter run`, and sign a local folder with
@@ -239,10 +242,10 @@ release signing uses the `ANDROID_KEYSTORE_*` secrets; every release must use th
 (`WINDOWS_CERT_*`) and Developer ID with notarization (`APPLE_*`) are used automatically once those secrets
 exist; without them the release is the unsigned prototype.
 
-For 0.2.0, push the commit and the annotated `v0.2.0` tag together with
-`git push --atomic origin main refs/tags/v0.2.0`. The branch workflow checks for the stable tag on that commit so
-the tag workflow can publish the stable release. Verify that the Release workflow builds all three platforms and
-publishes the signed manifest with the downloads.
+The `v0.2.0` tag exists (created on 10 December 2026). To publish a stable tag, push the commit and the annotated tag
+together with `git push --atomic origin main refs/tags/vX.Y.Z`: the branch workflow checks for the stable tag on that
+commit so the tag workflow can publish the stable release. Verify on the Releases page that the Release workflow built
+all three platforms and published the signed manifest with the downloads.
 
 For the rollout check, update an existing Windows installation and an Android installation signed with the same
 Android key. Confirm that Vigil displays the new version and keeps paired devices and preferences. With Keel

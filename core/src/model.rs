@@ -26,6 +26,25 @@ fn lenient_u32<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     Ok(Value::deserialize(d)?.as_u64().map(|v| v.min(u32::MAX as u64) as u32).unwrap_or(0))
 }
 
+/// Most CPU cores / volumes passed on to the app (display only).
+const MAX_LISTED: usize = 256;
+
+/// A list of numbers; anything that is not a number is dropped, a non-list is empty.
+fn lenient_numbers<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<f64>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Array(items) => items.iter().filter_map(Value::as_f64).filter(|v| v.is_finite()).take(MAX_LISTED).collect(),
+        _ => Vec::new(),
+    })
+}
+
+fn lenient_opt_f64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    Ok(Value::deserialize(d)?.as_f64().filter(|v| v.is_finite()))
+}
+
+fn lenient_opt_u32<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    Ok(Value::deserialize(d)?.as_u64().map(|v| v.min(u32::MAX as u64) as u32))
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Usage {
@@ -35,6 +54,54 @@ pub struct Usage {
     pub total: f64,
     #[serde(deserialize_with = "lenient_f64")]
     pub percent: f64,
+    /// Memory only: bytes available without swapping (Keel sends it; older versions do not).
+    #[serde(deserialize_with = "lenient_opt_f64", skip_serializing_if = "Option::is_none")]
+    pub available: Option<f64>,
+}
+
+/// Disk throughput in bytes per second (`metrics.io`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiskIo {
+    #[serde(deserialize_with = "lenient_f64")]
+    pub read: f64,
+    #[serde(deserialize_with = "lenient_f64")]
+    pub write: f64,
+}
+
+/// One volume of `server.host.disks`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Volume {
+    #[serde(deserialize_with = "lenient_string")]
+    pub device: String,
+    #[serde(deserialize_with = "lenient_string")]
+    pub mount: String,
+    #[serde(deserialize_with = "lenient_string")]
+    pub filesystem: String,
+    #[serde(deserialize_with = "lenient_f64")]
+    pub used: f64,
+    #[serde(deserialize_with = "lenient_f64")]
+    pub total: f64,
+    #[serde(deserialize_with = "lenient_f64")]
+    pub percent: f64,
+}
+
+fn lenient_swap<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Usage>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(if v.is_object() { Usage::deserialize(v).ok() } else { None })
+}
+
+fn lenient_io<'de, D: Deserializer<'de>>(d: D) -> Result<Option<DiskIo>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(if v.is_object() { DiskIo::deserialize(v).ok() } else { None })
+}
+
+fn lenient_volumes<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Volume>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Array(items) => items.iter().filter_map(|v| Volume::deserialize(v).ok()).take(32).collect(),
+        _ => Vec::new(),
+    })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -60,6 +127,15 @@ pub struct Metrics {
     /// Seconds.
     #[serde(deserialize_with = "lenient_f64")]
     pub uptime: f64,
+    /// Per-core CPU percent, when Keel sends it.
+    #[serde(deserialize_with = "lenient_numbers", skip_serializing_if = "Vec::is_empty")]
+    pub per_cpu: Vec<f64>,
+    #[serde(deserialize_with = "lenient_swap", skip_serializing_if = "Option::is_none")]
+    pub swap: Option<Usage>,
+    #[serde(deserialize_with = "lenient_io", skip_serializing_if = "Option::is_none")]
+    pub io: Option<DiskIo>,
+    #[serde(deserialize_with = "lenient_opt_u32", skip_serializing_if = "Option::is_none")]
+    pub process_count: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -73,6 +149,13 @@ pub struct Host {
     pub kernel: String,
     #[serde(deserialize_with = "lenient_string")]
     pub arch: String,
+    /// Processor name as the server reports it.
+    #[serde(deserialize_with = "lenient_string")]
+    pub cpu: String,
+    #[serde(deserialize_with = "lenient_opt_u32", skip_serializing_if = "Option::is_none")]
+    pub cores: Option<u32>,
+    #[serde(deserialize_with = "lenient_volumes", skip_serializing_if = "Vec::is_empty")]
+    pub disks: Vec<Volume>,
 }
 
 /// Machine type Keel reports in `server.hardware.kind`. Anything Vigil does not know is `Unknown`, so a
@@ -361,6 +444,23 @@ mod tests {
         assert_eq!(s.alerts.danger, 1);
         let empty: Summary = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, Summary::default());
+    }
+
+    #[test]
+    fn extra_metrics_are_passed_on_and_tolerant() {
+        let raw = r#"{"server":{"host":{"cpu":"Xeon","cores":4,"disks":[{"mount":"/","device":"/dev/sda1","fstype":"x","used":5,"total":10,"percent":50},"bad"]}},
+            "metrics":{"per_cpu":[1,"x",3.5],"cores":4,"memory":{"used":1,"total":2,"percent":50,"available":1},"swap":{"used":0,"total":1,"percent":0},"io":{"read":5,"write":"x"},"process_count":120}}"#;
+        let s: Summary = serde_json::from_str(raw).unwrap();
+        assert_eq!(s.metrics.per_cpu, vec![1.0, 3.5]);
+        assert_eq!(s.metrics.memory.available, Some(1.0));
+        assert_eq!(s.metrics.io.as_ref().map(|i| (i.read, i.write)), Some((5.0, 0.0)));
+        assert_eq!(s.metrics.process_count, Some(120));
+        assert_eq!(s.server.host.disks.len(), 1);
+        assert_eq!(s.server.host.cores, Some(4));
+        // Wrong types never fail the summary.
+        let bad: Summary = serde_json::from_str(r#"{"metrics":{"per_cpu":7,"swap":"x","io":[],"process_count":"many"},"server":{"host":{"disks":"x","cores":"x"}}}"#).unwrap();
+        assert!(bad.metrics.per_cpu.is_empty() && bad.metrics.swap.is_none() && bad.metrics.io.is_none());
+        assert!(bad.server.host.disks.is_empty());
     }
 
     #[test]

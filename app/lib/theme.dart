@@ -1,7 +1,7 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:bd4c2faee406fd69 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
+
+import 'ui/glass.dart';
 
 /// X Delta Core tokens (product spec, section 7).
 abstract final class VigilColors {
@@ -24,28 +24,14 @@ abstract final class VigilColors {
 
 const monoFamily = 'monospace';
 
-/// Translucent material for floating navigation and controls.
+/// Translucent material for floating navigation and controls (the Liquid Glass surface, see lib/ui/glass.dart).
 class VigilGlass extends StatelessWidget {
   const VigilGlass({super.key, required this.child, this.radius = 24});
   final Widget child;
   final double radius;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(radius),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: const Color(0x55E2C385)),
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Color(0xDE373126), Color(0xE215191A)]),
-        ),
-        child: child,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => GlassSurface(radius: radius, shadow: false, child: child);
 }
 
 class VigilBackdrop extends StatelessWidget {
@@ -53,17 +39,67 @@ class VigilBackdrop extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(gradient: RadialGradient(
-      center: Alignment(.65, -1), radius: 1.15,
-      colors: [Color(0xFF2C2418), Color(0xFF141718), VigilColors.background],
-      stops: [0, .54, 1],
-    )),
-    child: child,
-  );
+  Widget build(BuildContext context) => GlassBackdrop(child: child);
 }
 
-ThemeData vigilTheme() {
+/// Keeps a screen in the dark theme whatever the system theme is. Used for the pairing, scanner and
+/// computer-link flows and the update panel, which are drawn with the fixed dark brand palette.
+class DarkScope extends StatelessWidget {
+  const DarkScope({super.key, required this.child, this.backdrop = true});
+  final Widget child;
+  final bool backdrop;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: vigilTheme(),
+        child: backdrop ? ColoredBox(color: VigilColors.background, child: GlassBackdrop(child: child)) : child,
+      );
+}
+
+/// Route whose page always uses the dark theme.
+Route<T> darkRoute<T>(Widget page) => MaterialPageRoute<T>(builder: (_) => DarkScope(child: page));
+
+/// Theme for the app: [Brightness.dark] is the brand graphite and gold, [Brightness.light] the frosted ivory.
+ThemeData vigilTheme([Brightness brightness = Brightness.dark]) {
+  final tone = brightness == Brightness.dark ? VigilTone.dark : VigilTone.light;
+  if (brightness == Brightness.light) {
+    final scheme = ColorScheme.light(
+      primary: tone.accent,
+      onPrimary: tone.onAccent,
+      secondary: tone.ok,
+      surface: const Color(0xFFF4F1EA),
+      onSurface: tone.text,
+      error: tone.crit,
+      outline: tone.muted,
+    );
+    final base = ThemeData(colorScheme: scheme, useMaterial3: true, brightness: Brightness.light);
+    return base.copyWith(
+      scaffoldBackgroundColor: tone.bgBottom,
+      extensions: [tone],
+      textTheme: base.textTheme.apply(bodyColor: tone.text, displayColor: tone.text),
+      dividerColor: tone.track,
+      appBarTheme: AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: tone.text, elevation: 0),
+      snackBarTheme: SnackBarThemeData(backgroundColor: const Color(0xFF1F2628), contentTextStyle: const TextStyle(color: Colors.white), behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+      dialogTheme: DialogThemeData(backgroundColor: const Color(0xFFF7F4EE), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28))),
+      bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Color(0xFFF7F4EE), shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28)))),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: tone.accent,
+          foregroundColor: tone.onAccent,
+          minimumSize: const Size.fromHeight(54),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tone.text,
+          minimumSize: const Size.fromHeight(54),
+          side: BorderSide(color: tone.muted.withValues(alpha: .5)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
+        ),
+      ),
+    );
+  }
   const scheme = ColorScheme.dark(
     primary: VigilColors.gold,
     onPrimary: VigilColors.goldInk,
@@ -75,6 +111,7 @@ ThemeData vigilTheme() {
   );
   final base = ThemeData(colorScheme: scheme, useMaterial3: true, brightness: Brightness.dark);
   return base.copyWith(
+    extensions: [tone],
     scaffoldBackgroundColor: VigilColors.background,
     appBarTheme: const AppBarTheme(
       backgroundColor: VigilColors.background,
@@ -128,13 +165,13 @@ class VigilMark extends StatelessWidget {
 
 /// Small caps label used above titles ("PASSO 1 DE 4").
 class Eyebrow extends StatelessWidget {
-  const Eyebrow(this.text, {super.key, this.color = VigilColors.gold});
+  const Eyebrow(this.text, {super.key, this.color});
   final String text;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: TextStyle(fontSize: 11.5, letterSpacing: 2.6, fontWeight: FontWeight.w700, color: color));
+      Text(text.toUpperCase(), style: TextStyle(fontSize: 11.5, letterSpacing: 2.6, fontWeight: FontWeight.w700, color: color ?? VigilTone.of(context).accent));
 }
 
 class Headline extends StatelessWidget {
@@ -152,28 +189,27 @@ class Muted extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Text(text, style: TextStyle(fontSize: size, color: VigilColors.muted, height: 1.5));
+  Widget build(BuildContext context) => Text(text, style: TextStyle(fontSize: size, color: VigilTone.of(context).muted, height: 1.5));
 }
 
-/// Bordered information panel with an icon.
+/// Glass information panel with an icon.
 class InfoPanel extends StatelessWidget {
-  const InfoPanel({super.key, required this.icon, required this.text, this.color = VigilColors.ok});
+  const InfoPanel({super.key, required this.icon, required this.text, this.color});
   final IconData icon;
   final String text;
-  final Color color;
+  final Color? color;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: VigilColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: VigilColors.line),
-        ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5, color: Color(0xFFC6CCC8), height: 1.5))),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final t = VigilTone.of(context);
+    return GlassCard(
+      padding: const EdgeInsets.all(14),
+      radius: 18,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 18, color: color ?? t.ok),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: TextStyle(fontSize: 13, color: t.textSoft, height: 1.5))),
+      ]),
+    );
+  }
 }

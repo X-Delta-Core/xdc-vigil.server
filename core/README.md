@@ -10,12 +10,12 @@ shared by every platform through `app/rust` (flutter_rust_bridge):
 | `signing` | Signed-request message and the four `X-Vigil-*` headers |
 | `keys` | Device key (Ed25519, OS CSPRNG, zeroized) and pinned Keel key |
 | `nonce`, `time` | 16-byte nonces with a reuse guard; clock offset from the server `Date` header |
-| `client` | Typed client: claim, status, summary, alerts, dashboard, tunnel (start/state/close), devices, unpair; Keel `{"detail"}` errors. HTTP transport behind feature `net` |
-| `handoff` | Desktop delegation hand-off over the LAN (contract 6.1, see below) |
+| `client` | Typed client: claim, status, summary, alerts, dashboard, tunnel (start/state/close), restart a project, delegate a device, unpair; Keel `{"detail"}` errors. HTTP transport behind feature `net` |
+| `handoff` | Phone-to-computer delegation hand-off over the private network (contract 6.1, see below) |
 | `model` | Tolerant parsing of Keel's answers, including `server.hardware` (`kind`, `vendor`, `model`, `provider`): unknown kinds, wrong types or a missing field (older Keel) become `unknown`, never an error |
 | `update` | Signed app updates: release manifest signature (pinned release keys), newer-version and platform checks, SHA-256 of the downloaded file. GitHub fetch behind feature `net` |
 
-Protocol: `docs/vigil-pairing.md` in xdc-dash.server (v1). Any verification failure is an error.
+Protocol: `docs/vigil-pairing.md` in [xdc-keel.server](https://github.com/X-Delta-Core/xdc-keel.server) (v1). The core has no Vigil account code: it was removed in 0.2.0. Any verification failure is an error.
 
 ## Build and test
 
@@ -39,15 +39,18 @@ can load the same file to check its side.
 python tools/gen_vectors.py --check
 ```
 
+`tests/vectors/account-v1.json` and `tools/gen_account_vectors.py` belong to the Vigil account specification
+([docs/account.md](../docs/account.md)): they are kept for the xdc-api module, and the core no longer reads them.
+
 `tests/vectors/update-v1.json` is a release manifest signed the same way as `scripts/release.py` signs real
 releases, with a public test seed (32 bytes of `0x07`). `cargo test` checks that the Rust updater accepts it
 and refuses it once modified; `python tools/gen_update_vector.py --check` keeps it in sync with the script.
 
 ## Release keys
 
-`RELEASE_KEYS` in `src/update.rs` lists the release public keys the app trusts. It is empty until the
-release key is created (`python scripts/release.py keygen <path outside the repo>`): while it is empty every
-update is refused. Debug builds also accept the key in the compile-time variable `VIGIL_DEV_UPDATE_KEY`
+`RELEASE_KEYS` in `src/update.rs` lists the release public keys the app trusts. It holds release key 1
+(2026-12-08), created with `python scripts/release.py keygen <path outside the repo>`; with an empty list every
+update would be refused. Debug builds also accept the key in the compile-time variable `VIGIL_DEV_UPDATE_KEY`
 (local testing only; release builds ignore it). To rotate, add the new key, ship a release signed with the
 old key, then sign with the new one and remove the old key later.
 

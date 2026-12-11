@@ -12,7 +12,11 @@ The phone uses the same demonstration cards in a stacked layout.
 
 ## Credits for the previous photo set
 
-The previous set had one photo per machine type that Keel reports in `server.hardware.kind`. These photos came from
+The 15 files in this folder (`cloud`, `container`, `desktop`, `imac`, `laptop`, `mac-mini`, `mac-pro`, `mac-studio`,
+`macbook`, `mini-pc`, `nas`, `phone`, `raspberry-pi`, `unknown`, `vps`, one per machine type Keel reports in
+`server.hardware.kind`) are the generated images described above. The table below credits the Unsplash photos of the
+previous set, which these files replaced (same file names); `tools/server_photos.py` still describes how that set was
+made. The photos came from
 [Unsplash](https://unsplash.com) and are used under the [Unsplash License](https://unsplash.com/license)
 (free to use, including commercially; no permission needed; photos may not be sold unaltered or used to
 build a competing image service). Downloaded with the official download button on each photo page on
@@ -38,7 +42,7 @@ build a competing image service). Downloaded with the official download button o
 | `phone.png` | Oscar Nord | https://unsplash.com/photos/8l9VxXI28tY |
 | `unknown.png` | Domaintechnik | https://unsplash.com/photos/VHmBX7FnXw0 |
 
-Notes:
+Notes (about the previous photo set):
 
 - `vps`, `container` and `cloud` show a data centre because the real machine cannot be seen.
 - `mini-pc` is a compact small-form-factor PC case: no free, real photo of an Intel NUC-style box was found.

@@ -35,7 +35,7 @@ Please use test servers and test devices only. Do not access data that is not yo
 
 ## Scope
 
-In scope: the apps in this repository, the shared Rust core, the pairing protocol and signed requests as implemented here, the updater and the release signing, the Vigil account client (sign-in, the encrypted vault, adding a device, the hand-off mailbox) and the account module of the X Delta Core API it talks to, local storage of keys and cached data, and anything that would let a device be added, act or stay paired without the confirmations described in the [architecture](docs/architecture.md).
+In scope: the apps in this repository, the shared Rust core, the pairing protocol and signed requests as implemented here, the updater and the release signing, the direct phone-to-computer link (the QR code, the sealed hand-off and its listener on the computer), the account module of the X Delta Core API (`Xdc.Modules.Vigil`, which the current app does not use), local storage of keys and cached data, and anything that would let a device be added, act or stay paired without the confirmations described in the [architecture](docs/architecture.md).
 
 Problems in XDC Keel itself can be sent to the same address.
 
@@ -47,7 +47,7 @@ Vigil talks to Keel only over a private network shared by the server and the use
 <a name="vigil-account"></a>
 ## Vigil account
 
-The optional account is designed so that a compromised account server does not compromise servers or the server list. What it is meant to guarantee, and what a report against it would break:
+The app has had no Vigil account since 0.2.0: phones and computers are linked directly by QR code, with no account and no relay (see [Flows](app/README.md#flows)). The account design and its server module (`Xdc.Modules.Vigil` in xdc-api) are kept as a specification and for a possible return. The design is meant so that a compromised account server does not compromise servers or the server list. What it is meant to guarantee, and what a report against it would break:
 
 - **It never grants access to a server.** Server access still needs Keel's code, the Keel password and 2FA, and an administrator approving the 6-digit code in Keel. Keel device keys are never synced.
 - **Zero knowledge.** The server list is encrypted on the devices under a vault key the account server never receives; it sees only ciphertext, public keys, device names and platforms, and message sizes and times.
@@ -63,13 +63,13 @@ The limits are stated plainly: the account server can refuse service or delete t
 Vigil installs an update only if its manifest is signed with the X Delta Core **release key** (Ed25519). How that key is handled:
 
 - It is created with `python scripts/release.py keygen <file>`, which refuses to write inside the repository. The private seed lives only in that file, kept offline, and in the GitHub secret `VIGIL_RELEASE_KEY` used by the release workflow. It is never committed.
-- Its public half is pinned in `RELEASE_KEYS` in `core/src/update.rs`, so it is part of every build. While that list is empty, every build refuses every update, and the release workflow stops before building.
+- Its public half is pinned in `RELEASE_KEYS` in `core/src/update.rs` (release key 1, 2026-12-08), so it is part of every build. If that list were empty, every build would refuse every update, and a tagged release would stop before building.
 - Changing the key means shipping a version that pins the new public key (and, during the change, the old one too), signed with the old key, before releases are signed with the new one.
 - If the private seed may have leaked, tell us at the address above. A build that still trusts a leaked key should be replaced by hand, from a release signed with a new key.
 - Android release builds are also signed with one fixed keystore (`ANDROID_KEYSTORE_*` secrets); Android refuses an update signed with another one.
 
 ## Supported versions
 
-Vigil is in development and has no released version yet. Once releases exist, security fixes go to the latest release and reach installed apps through the signed updater.
+Vigil is in development (0.x, current version 0.2.0). Security fixes go to the latest release and reach installed apps through the signed updater. Installers are not code-signed with an Authenticode or Apple Developer certificate, so Windows SmartScreen and macOS Gatekeeper warn; update manifests are signed with the release key.
 
 <img src="docs/assets/v1/footer-en.svg" width="100%" alt="XDC Vigil by X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

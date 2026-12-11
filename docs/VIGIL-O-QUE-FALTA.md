@@ -2,6 +2,8 @@
 
 Atualização de 9 de dezembro de 2026 à nota de trabalho do Claude. O repositório local `xdc-dash.server` corresponde ao Keel no GitHub.
 
+Atualização de 11 de dezembro de 2026. Desde 9 de dezembro: a versão 0.2.0 foi etiquetada a 10 de dezembro (`v0.2.0`; a página de Releases do GitHub é que confirma se os ficheiros assinados foram publicados, o que não se verifica a partir do código). Nos telemóveis existe agora bloqueio da app por PIN (comprimento mínimo indicado pelo Keel) com biometria opcional (`app/lib/widgets/device_lock.dart`; no computador não há bloqueio da app). A ligação privada passou a ser verificada separadamente da telemetria e os dados do servidor ficam escondidos quando a verificação falha. A chave de lançamento está fixada em `core/src/update.rs`, por isso as atualizações assinadas dentro da app estão ativas. Continuam por fazer o ensaio físico em Android e macOS, a confirmação de duas releases consecutivas e as melhorias listadas abaixo, incluindo a confirmação biométrica de cada ação (o bloqueio por PIN não a substitui).
+
 ## Vigil
 
 - [x] Ligação direta por QR entre telemóvel e computador, sem conta Vigil nem serviço de retransmissão. Cada dispositivo tem a sua chave e o Keel decide que acessos pode delegar. A ligação guarda material de emparelhamento no armazenamento seguro local.

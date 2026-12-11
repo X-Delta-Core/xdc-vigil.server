@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/vigil_core.dart';
 import '../theme.dart';
+import '../ui/glass.dart';
 
 /// Keel answers Vigil only over a private network: Tailscale (recommended), NetBird, ZeroTier, the same LAN or
 /// another VPN. These widgets tell the user to join it before pairing and when a server cannot be reached.
@@ -50,7 +51,7 @@ class PrivateNetworkNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        InfoPanel(icon: Icons.vpn_lock_outlined, color: VigilColors.warn, text: offNetworkText(kind)),
+        InfoPanel(icon: Icons.vpn_lock_outlined, color: VigilTone.of(context).warn, text: offNetworkText(kind)),
         const SizedBox(height: 10),
         OutlinedButton.icon(onPressed: openTailscale, icon: const Icon(Icons.open_in_new, size: 18), label: const Text('Abrir o Tailscale')),
       ]);
@@ -60,7 +61,6 @@ class PrivateNetworkNotice extends StatelessWidget {
 Future<bool> confirmPrivateNetwork(BuildContext context) async {
   final ok = await showModalBottomSheet<bool>(
     context: context,
-    backgroundColor: VigilColors.surface,
     isScrollControlled: true,
     builder: (c) => SafeArea(
       child: Padding(

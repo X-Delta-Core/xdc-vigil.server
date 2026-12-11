@@ -18,7 +18,14 @@ Writes:
   app/ios/Runner/Assets.xcassets/LaunchImage.imageset/              launch screen mark
   app/android/app/src/main/res/mipmap-*/ic_launcher*.png            legacy + adaptive layers (+ monochrome)
   app/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml, values/ic_launcher_background.xml
-  app/android/app/src/main/res/drawable*/launch_background.xml      splash: mark on graphite"""
+  app/android/app/src/main/res/drawable*/launch_background.xml      splash: mark on graphite
+  docs/assets/brand/vigil-mark-1024.png, vigil-icon-1024.png, vigil-icon-512.png   high-quality PNG masters
+  app/android/app/src/main/res/drawable-*/ic_stat_vigil.png         Android notification (status bar) icon
+  docs/assets/brand/linux/hicolor/*/apps/xdc-vigil.png              Linux icon theme set
+  docs/assets/brand/web/                                            favicon.ico/png, apple-touch, manifest icons
+
+The Windows window, taskbar and tray icon is app_icon.ico (the tray loads the same resource). Run it through
+docs/assets/tools/build_icons.py or directly."""
 import json
 import math
 import re
@@ -316,8 +323,56 @@ def android():
     print('android: adaptive icon, monochrome layer, splash')
 
 
+def masters():
+    """High-quality PNG masters: the mark on transparent and the app tile at 1024 and 512 px."""
+    save_png(mark_image(MASTER).resize((1024, 1024), Image.LANCZOS), BRAND / 'vigil-mark-1024.png')
+    save_png(mac_tile(1024), BRAND / 'vigil-icon-1024.png')
+    save_png(tile(512, radius=0.22), BRAND / 'vigil-icon-512.png')
+
+
+def notification():
+    """Android small notification icon: a white silhouette of the mark (the system tints it), 24 dp."""
+    res = APP / 'android' / 'app' / 'src' / 'main' / 'res'
+    big = mark_image(MASTER, 0.94, colour=(255, 255, 255, 255))
+    for name, k in {'mdpi': 1.0, 'hdpi': 1.5, 'xhdpi': 2.0, 'xxhdpi': 3.0, 'xxxhdpi': 4.0}.items():
+        px = round(24 * k)
+        save_png(big.resize((px, px), Image.LANCZOS), res / f'drawable-{name}' / 'ic_stat_vigil.png')
+
+
+def linux():
+    """Freedesktop hicolor theme: docs/assets/brand/linux/hicolor/<n>x<n>/apps/xdc-vigil.png (the app has no
+    linux/ runner yet; a package copies this folder to /usr/share/icons)."""
+    for px in (16, 24, 32, 48, 64, 128, 256, 512):
+        save_png(tile(px, radius=0.22), BRAND / 'linux' / 'hicolor' / f'{px}x{px}' / 'apps' / 'xdc-vigil.png')
+
+
+def web():
+    """Favicon and web-app manifest set (the app has no web/ runner yet; the site or a PWA copies this folder)."""
+    folder = BRAND / 'web'
+    save_png(tile(16, radius=0.22), folder / 'favicon-16.png')
+    save_png(tile(32, radius=0.22), folder / 'favicon-32.png')
+    save_png(tile(180, opaque=True), folder / 'apple-touch-icon.png')
+    save_png(tile(192, radius=0.22), folder / 'icon-192.png')
+    save_png(tile(512, radius=0.22), folder / 'icon-512.png')
+    # Maskable: full bleed, the mark inside the 80 % safe zone.
+    m = Image.new('RGB', (512, 512), GRAPHITE)
+    mk = mark_image(MASTER, 0.78).resize((512, 512), Image.LANCZOS)
+    m.paste(mk, (0, 0), mk)
+    save_png(m, folder / 'icon-maskable-512.png')
+    frames = [tile(s, radius=0.22) for s in (16, 32, 48)]
+    frames[-1].save(folder / 'favicon.ico', format='ICO', sizes=[(16, 16), (32, 32), (48, 48)], append_images=frames[:-1])
+    (folder / 'site.webmanifest').write_text(json.dumps({
+        'name': 'XDC Vigil', 'short_name': 'Vigil', 'background_color': '#07090A', 'theme_color': '#07090A', 'display': 'standalone',
+        'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
+                  {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
+                  {'src': 'icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}],
+    }, indent=2) + '\n', encoding='utf-8', newline='\n')
+    print(f'{(folder / "site.webmanifest").relative_to(ROOT)}')
+
+
 if __name__ == '__main__':
     brand_svgs()
+    masters()
     in_app()
     windows()
     apple(APP / 'macos' / 'Runner' / 'Assets.xcassets' / 'AppIcon.appiconset', rounded=True)
@@ -325,3 +380,6 @@ if __name__ == '__main__':
     apple(APP / 'ios' / 'Runner' / 'Assets.xcassets' / 'AppIcon.appiconset', rounded=False)
     ios_launch()
     android()
+    notification()
+    linux()
+    web()

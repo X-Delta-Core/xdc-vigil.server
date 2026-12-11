@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import '../ui/glass.dart';
 
 /// Pairing screens as the canvas draws them (Mobile-Pair): a 44 px back button, step dots, a gold step label,
 /// a 28 px title, muted body text, then the content and a 54 px primary button at the bottom.
@@ -57,20 +58,7 @@ class VigilBackButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Voltar',
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: VigilColors.line)),
-            child: const Icon(Icons.chevron_left_rounded, size: 22, color: VigilColors.text),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => GlassIconButton(icon: Icons.chevron_left_rounded, tooltip: 'Voltar', onTap: onTap);
 }
 
 /// Progress dots: 6 px, the current one 22 px wide; gold up to the current step.

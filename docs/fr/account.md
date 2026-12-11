@@ -9,13 +9,16 @@
 
 <img src="../assets/v1/page-account-fr.svg" width="100%" alt="XDC Vigil · Compte — tous les appareils, une seule liste. Compte facultatif : liste des serveurs chiffrée, approbation des appareils, transmission à l'ordinateur."/>
 
-# Compte Vigil (v1)
+# Compte Vigil (spécification, absent de l'app)
 
+> **Statut : ne fait pas partie de l'app.** Ceci est la spécification du module côté serveur (`Xdc.Modules.Vigil` dans xdc-api) que l'app actuelle n'utilise plus depuis la 0.2.0. L'app n'a pas de compte : rien en elle ne se connecte, ne synchronise une liste de serveurs ni n'utilise la boîte aux lettres du compte. Le code du compte a été retiré de l'app et du cœur Rust. Le design est conservé comme référence pour le module serveur et ses vecteurs de test, et pour un éventuel retour.
+>
+> Ce qui l'a remplacé est le lien direct téléphone-ordinateur (« Ligar telemóvel » sur l'ordinateur, « Computadores » sur le téléphone) : aucun compte et aucun relais, rien n'est stocké sur les serveurs de X Delta Core. Voir [Flux dans le README de l'app](../../app/README.md#flows). Tout ce qui suit décrit le design et le module serveur, pas le comportement actuel de l'app.
 <img src="../assets/v1/flow-account-fr.svg" width="100%" alt="Compte Vigil : connexion avec Google ou le compte X Delta Core, le nouvel appareil attend, les deux écrans affichent les mêmes 6 chiffres et un appareil de confiance l'approuve, la liste des serveurs reste chiffrée, et le téléphone transmet des serveurs à l'ordinateur par la boîte aux lettres du compte."/>
 
-Le compte Vigil est **facultatif**. Il synchronise la liste des serveurs entre les appareils de l'utilisateur et permet au téléphone de transmettre un serveur à l'ordinateur sans être sur le même réseau. L'app fonctionne entièrement sans lui.
+Le compte Vigil a été conçu comme **facultatif** : il aurait synchronisé la liste des serveurs entre les appareils de l'utilisateur et permis au téléphone de transmettre un serveur à l'ordinateur sans être sur le même réseau. L'app fonctionne entièrement sans lui et, depuis la 0.2.0, elle ne l'inclut plus du tout.
 
-Le backend est le module `vigil` de xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL). Le client est `core/src/account.rs` (les requêtes et le client du compte), `core/src/vault.rs` (la cryptographie du coffre-fort) et `core/src/link.rs` (l'ajout d'un appareil), reliés à l'app Flutter par le pont.
+Le backend est le module `vigil` de xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL), qui est toujours dans xdc-api (activé avec `VIGIL_ENABLED`). Le client était `account.rs` (les requêtes et le client du compte), `vault.rs` (la cryptographie du coffre-fort) et `link.rs` (l'ajout d'un appareil) dans le cœur Rust ; ces fichiers n'existent plus dans `core/src`. Les seuls restes côté client sont les vecteurs de test et leur générateur (section 10).
 
 ## 1. Règles
 
@@ -239,9 +242,11 @@ Limites : les messages expirent au bout de **10 minutes** ; corps de **64 Kio** 
 
 Serveur : `VIGIL_ENABLED=true`, `ConnectionStrings__Vigil`, `API_ORIGIN`, `DATA_ENCRYPTION_KEY`, `VIGIL_GOOGLE_CLIENT_ID`, `VIGIL_GOOGLE_CLIENT_SECRET` ; pour le compte X Delta Core, `XDC_SITE_ENABLED=true` et `ConnectionStrings__Default`. Migrations : `dotnet Xdc.Api.dll migrate vigil`.
 
-App : le serveur du compte est `https://api.xdeltacore.com` (`--dart-define=VIGIL_ACCOUNT_URL=...` à la compilation le remplace, uniquement dans les builds de débogage).
+App : aucune. L'app 0.2.0 ne se connecte pas au serveur du compte. Dans le design antérieur, l'app utilisait `https://api.xdeltacore.com` (remplaçable par `--dart-define=VIGIL_ACCOUNT_URL=...` à la compilation, uniquement dans les builds de débogage).
 
 ## 12. Hors de la v1
+
+En plus du fait que l'app n'inclut plus le compte, le design a laissé de côté :
 
 - iOS utilise pour l'instant la même connexion par bouclage ; ASWebAuthenticationSession avec `vigil://account` est prévu et déjà accepté par le backend.
 - Notifications push pour les demandes de liaison et les messages de la boîte aux lettres (l'app interroge le serveur tant qu'elle est ouverte).

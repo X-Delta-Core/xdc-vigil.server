@@ -263,7 +263,7 @@ class _NotchServerPageState extends State<NotchServerPage> {
           const SizedBox(height: 14),
           if (state.offPrivateNetwork(s)) ...[PrivateNetworkNotice(state.core.networkKind(s.url)), const SizedBox(height: 12)],
           _Tabs(
-            tabs: ['Desempenho', 'Diagnóstico', 'Alertas${_alerts == null || _alerts!.isEmpty ? '' : ' (${_alerts!.length})'}', 'Acesso'],
+            tabs: ['Resumo', 'Alertas${_alerts == null || _alerts!.isEmpty ? '' : ' (${_alerts!.length})'}', 'Acesso'],
             selected: _tab,
             onSelect: (i) => setState(() => _tab = i),
           ),
@@ -271,8 +271,7 @@ class _NotchServerPageState extends State<NotchServerPage> {
           Expanded(
             child: SingleChildScrollView(
               child: switch (_tab) {
-                0 => _Performance(summary: sum),
-                1 => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                0 => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton.icon(
@@ -286,15 +285,12 @@ class _NotchServerPageState extends State<NotchServerPage> {
                       ),
                     ),
                     if (sum != null)
-                      ...[
-                        ServerInsights(summary: sum, stale: health == Health.unknown),
-                        if (sum.processes.isNotEmpty) ServerProcesses(sum.processes),
-                      ]
+                      ServerInsights(summary: sum, stale: health == Health.unknown)
                     else
                       const Muted('Dados do servidor indisponíveis.'),
                   ]),
-                2 => _alertsFailed
-                    ? const Muted('Não foi possível obter os alertas. Atualize os dados em Diagnóstico.')
+                1 => _alertsFailed
+                    ? const Muted('Não foi possível obter os alertas. Atualize os dados em Resumo.')
                     : _Alerts(alerts: _alerts),
                 _ => _Access(server: s, tunnel: _tunnel),
               },
@@ -391,81 +387,6 @@ class _Tabs extends StatelessWidget {
 }
 
 BoxDecoration _card() => BoxDecoration(color: NotchColors.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: NotchColors.border));
-
-class _Performance extends StatelessWidget {
-  const _Performance({required this.summary});
-  final Summary? summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = summary;
-    if (s == null) {
-      return const Padding(padding: EdgeInsets.all(18), child: Text('A obter o estado do servidor…', style: TextStyle(color: VigilColors.muted)));
-    }
-    String mb(double bytesPerSecond) => bytesPerSecond >= 1e6 ? '${(bytesPerSecond / 1e6).toStringAsFixed(1)} MB/s' : '${(bytesPerSecond / 1e3).round()} kB/s';
-    String gb(double bytes) => bytes >= 1e12 ? '${(bytes / 1e12).toStringAsFixed(1)} TB' : '${(bytes / 1e9).round()} GB';
-    Widget metric(String label, String value, String detail, double? pct, Color colour) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            decoration: _card(),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.6, color: VigilColors.muted)),
-              const SizedBox(height: 6),
-              Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
-              const SizedBox(height: 2),
-              Text(detail, style: const TextStyle(fontSize: 12, color: VigilColors.muted)),
-              if (pct != null) ...[
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: (pct / 100).clamp(0, 1),
-                    minHeight: 6,
-                    backgroundColor: NotchColors.border,
-                    color: pct >= 85 ? VigilColors.warn : colour,
-                  ),
-                ),
-              ],
-            ]),
-          ),
-        );
-    Widget row(String k, String v) => Container(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: NotchColors.rowLine))),
-          child: Row(children: [
-            Text(k, style: const TextStyle(fontSize: 13, color: VigilColors.muted)),
-            const Spacer(),
-            Text(v, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-          ]),
-        );
-    return Column(children: [
-      Row(children: [
-        metric('CPU', '${s.cpu.round()} %', s.load.isEmpty ? 'carga n/d' : 'carga ${s.load.map((x) => x.toStringAsFixed(2)).join(' · ')}', s.cpu, VigilColors.gold),
-        const SizedBox(width: 10),
-        metric('MEMÓRIA', '${s.memory.percent.round()} %', '${gb(s.memory.used)} de ${gb(s.memory.total)}', s.memory.percent, VigilColors.text),
-        const SizedBox(width: 10),
-        metric('DISCO', '${s.diskPercent.round()} %', '${gb(s.disk.used)} de ${gb(s.disk.total)}', s.diskPercent, VigilColors.ok),
-        const SizedBox(width: 10),
-        metric('REDE', mb(s.rx + s.tx), '↓ ${mb(s.rx)} · ↑ ${mb(s.tx)}', null, VigilColors.ok),
-      ]),
-      const SizedBox(height: 12),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-        decoration: _card(),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Column(children: [row('Sistema', s.os.isEmpty ? 'n/d' : s.os), row('Keel', s.version.isEmpty ? 'n/d' : s.version)])),
-          const SizedBox(width: 28),
-          Expanded(
-            child: Column(children: [
-              row('Ligado há', s.uptime.inDays > 0 ? '${s.uptime.inDays} dias' : '${s.uptime.inHours} h'),
-              row('Sites', '${s.sitesPublished} publicados de ${s.sitesTotal}'),
-            ]),
-          ),
-        ]),
-      ),
-    ]);
-  }
-}
 
 class _Alerts extends StatelessWidget {
   const _Alerts({required this.alerts});

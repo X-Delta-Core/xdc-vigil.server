@@ -111,6 +111,46 @@ typedef MetricPoint = ({DateTime at, double cpu, double memory, double disk});
 typedef SiteSummary = ({String id, String name, bool published, bool restartable, double? deployedAt, String? restartStatus});
 typedef ProcessSummary = ({String name, int pid, double cpu, double memory});
 
+/// One mounted volume from `server.host.disks` (Keel reads it with psutil).
+typedef DiskVolume = ({String mount, String device, String filesystem, double used, double total, double percent});
+
+/// What Keel reports about the machine itself (`server.host`): kernel, architecture, processor and volumes.
+class HostInfo {
+  const HostInfo({this.kernel = '', this.arch = '', this.cpuName = '', this.cores = 0, this.disks = const []});
+  static const unknown = HostInfo();
+  final String kernel;
+  final String arch;
+  final String cpuName;
+  final int cores;
+  final List<DiskVolume> disks;
+
+  bool get isEmpty => kernel.isEmpty && arch.isEmpty && cpuName.isEmpty && cores == 0 && disks.isEmpty;
+
+  static HostInfo parse(Object? v) {
+    final m = _map(v);
+    final disks = m['disks'];
+    return HostInfo(
+      kernel: _str(m['kernel']),
+      arch: _str(m['arch']),
+      cpuName: _str(m['cpu']),
+      cores: _num(m['cores']).toInt(),
+      disks: [
+        if (disks is List)
+          for (final d in disks)
+            if (d is Map && _num(d['total']) > 0)
+              (
+                mount: _str(d['mount']),
+                device: _str(d['device']),
+                filesystem: _str(d['filesystem']),
+                used: _num(d['used']),
+                total: _num(d['total']),
+                percent: d['percent'] is num ? _num(d['percent']) : _num(d['used']) / _num(d['total']) * 100,
+              ),
+      ],
+    );
+  }
+}
+
 /// `GET /api/vigil/v1/summary` (Keel shape: server, metrics, sites, alerts).
 class Summary {
   const Summary({
@@ -133,7 +173,23 @@ class Summary {
     this.sites = const [],
     this.processes = const [],
     this.pinDigits = 0,
+    this.host = HostInfo.unknown,
+    this.perCpu = const [],
+    this.swap,
+    this.diskRead,
+    this.diskWrite,
+    this.processCount,
+    this.memoryAvailable,
   });
+
+  /// Optional fields below are `null`/empty when this Keel version does not send them (shown as "not reported").
+  final HostInfo host;
+  final List<double> perCpu;
+  final Usage? swap;
+  final double? diskRead;
+  final double? diskWrite;
+  final int? processCount;
+  final double? memoryAvailable;
 
   final Hardware hardware;
   final String name;
@@ -214,6 +270,13 @@ class Summary {
                restartStatus: item['restart_status'] as String?),
       ],
       hardware: Hardware.parse(server['hardware']),
+      host: HostInfo.parse(server['host']),
+      perCpu: [for (final x in (metrics['per_cpu'] is List ? metrics['per_cpu'] as List<dynamic> : const <dynamic>[])) if (x is num) x.toDouble()],
+      swap: metrics['swap'] is Map && _num(_map(metrics['swap'])['total']) > 0 ? Usage.parse(metrics['swap']) : null,
+      diskRead: _map(metrics['io'])['read'] is num ? _num(_map(metrics['io'])['read']) : null,
+      diskWrite: _map(metrics['io'])['write'] is num ? _num(_map(metrics['io'])['write']) : null,
+      processCount: metrics['process_count'] is num ? _num(metrics['process_count']).toInt() : null,
+      memoryAvailable: _map(metrics['memory'])['available'] is num ? _num(_map(metrics['memory'])['available']) : null,
     );
   }
 }

@@ -35,7 +35,7 @@ Bitte nutze nur Testserver und Testgeräte. Greife nicht auf Daten zu, die nicht
 
 ## Geltungsbereich
 
-Im Geltungsbereich: die Apps in diesem Repository, der gemeinsame Rust-Kern, das Kopplungsprotokoll und die signierten Anfragen, wie sie hier implementiert sind, der Updater und die Signierung der Releases, der Client des Vigil-Kontos (Anmeldung, der verschlüsselte Tresor, ein Gerät hinzufügen, das Postfach für die Übergabe) und das Kontomodul der X-Delta-Core-API, mit dem er spricht, die lokale Speicherung von Schlüsseln und zwischengespeicherten Daten sowie alles, was es erlauben würde, dass ein Gerät hinzugefügt wird, handelt oder gekoppelt bleibt, ohne die in der [Architektur](architecture.md) beschriebenen Bestätigungen.
+Im Geltungsbereich: die Apps in diesem Repository, der gemeinsame Rust-Kern, das Kopplungsprotokoll und die signierten Anfragen, wie sie hier implementiert sind, der Updater und die Signierung der Releases, die direkte Verbindung von Smartphone zu Computer (der QR-Code, die versiegelte Übergabe und ihr Listener auf dem Computer), das Kontomodul der X-Delta-Core-API (`Xdc.Modules.Vigil`, das die aktuelle App nicht nutzt), die lokale Speicherung von Schlüsseln und zwischengespeicherten Daten sowie alles, was es erlauben würde, dass ein Gerät hinzugefügt wird, handelt oder gekoppelt bleibt, ohne die in der [Architektur](architecture.md) beschriebenen Bestätigungen.
 
 Probleme in XDC Keel selbst können an dieselbe Adresse geschickt werden.
 
@@ -47,7 +47,7 @@ Vigil spricht mit Keel nur über ein privates Netzwerk, das sich der Server und 
 <a name="vigil-account"></a>
 ## Vigil-Konto
 
-Das optionale Konto ist so entworfen, dass ein kompromittierter Kontoserver weder Server noch die Serverliste kompromittiert. Was es garantieren soll, und was eine Meldung dagegen brechen würde:
+Die App hat seit 0.2.0 kein Vigil-Konto mehr: Smartphones und Computer werden direkt per QR-Code verbunden, ohne Konto und ohne Relay (siehe [Abläufe](../../app/README.md#flows)). Das Konto-Design und sein Servermodul (`Xdc.Modules.Vigil` in xdc-api) bleiben als Spezifikation und für eine mögliche Rückkehr erhalten. Das Design soll sicherstellen, dass ein kompromittierter Kontoserver weder Server noch die Serverliste kompromittiert. Was es garantieren soll, und was eine Meldung dagegen brechen würde:
 
 - **Es gewährt nie Zugriff auf einen Server.** Der Zugriff auf einen Server braucht weiterhin den Code von Keel, das Keel-Passwort und 2FA sowie einen Administrator, der den 6-stelligen Code in Keel genehmigt. Die Geräteschlüssel für Keel werden nie synchronisiert.
 - **Zero Knowledge.** Die Serverliste wird auf den Geräten mit einem Tresorschlüssel verschlüsselt, den der Kontoserver nie erhält; er sieht nur Chiffretext, öffentliche Schlüssel, Gerätenamen und Plattformen sowie Größe und Zeitpunkt der Nachrichten.
@@ -63,13 +63,13 @@ Die Grenzen werden offen genannt: Der Kontoserver kann den Dienst verweigern ode
 Vigil installiert ein Update nur, wenn sein Manifest mit dem **Release-Schlüssel** von X Delta Core (Ed25519) signiert ist. So wird dieser Schlüssel behandelt:
 
 - Er wird mit `python scripts/release.py keygen <file>` erzeugt, das sich weigert, innerhalb des Repositorys zu schreiben. Der private Seed liegt nur in dieser Datei, die offline aufbewahrt wird, und im GitHub-Secret `VIGIL_RELEASE_KEY`, das der Release-Workflow nutzt. Er wird nie committet.
-- Seine öffentliche Hälfte ist in `RELEASE_KEYS` in `core/src/update.rs` gepinnt und damit Teil jedes Builds. Solange diese Liste leer ist, lehnt jeder Build jedes Update ab, und der Release-Workflow bricht vor dem Bauen ab.
+- Seine öffentliche Hälfte ist in `RELEASE_KEYS` in `core/src/update.rs` gepinnt (Release-Schlüssel 1, 2026-12-08) und damit Teil jedes Builds. Wäre diese Liste leer, würde jeder Build jedes Update ablehnen, und ein getaggtes Release würde vor dem Bauen abbrechen.
 - Den Schlüssel zu wechseln heißt, zuerst eine Version auszuliefern, die den neuen öffentlichen Schlüssel pinnt (und während des Wechsels auch den alten) und mit dem alten Schlüssel signiert ist, bevor Releases mit dem neuen signiert werden.
 - Wenn der private Seed geleakt sein könnte, sag uns unter der Adresse oben Bescheid. Ein Build, der einem geleakten Schlüssel noch vertraut, sollte von Hand ersetzt werden, durch ein Release, das mit einem neuen Schlüssel signiert ist.
 - Release-Builds für Android werden außerdem mit einem festen Keystore signiert (Secrets `ANDROID_KEYSTORE_*`); Android lehnt ein Update ab, das mit einem anderen signiert ist.
 
 ## Unterstützte Versionen
 
-Vigil ist in Entwicklung und hat noch keine veröffentlichte Version. Sobald es Releases gibt, gehen Sicherheitskorrekturen in das neueste Release und erreichen installierte Apps über den signierten Updater.
+Vigil ist in Entwicklung (0.x, aktuelle Version 0.2.0). Sicherheitskorrekturen gehen in das neueste Release und erreichen installierte Apps über den signierten Updater. Die Installer sind nicht mit einem Authenticode- oder Apple-Developer-Zertifikat signiert, daher warnen Windows SmartScreen und macOS Gatekeeper; die Update-Manifeste sind mit dem Release-Schlüssel signiert.
 
 <img src="../assets/v1/footer-de.svg" width="100%" alt="XDC Vigil von X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

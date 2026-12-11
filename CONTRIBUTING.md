@@ -46,7 +46,7 @@ cargo test --manifest-path core/Cargo.toml --no-default-features    # pure logic
 pip install cryptography
 python tools/gen_vectors.py --check
 python tools/gen_update_vector.py --check                           # update signature, same as scripts/release.py
-python tools/gen_account_vectors.py --check                         # Vigil account (cargo test also reads them)
+python tools/gen_account_vectors.py --check                         # Vigil account (specification only; neither the core tests nor CI use them since 0.2.0)
 
 # Signatures
 python scripts/sign.py            # adds the XDC-SIG line to new files
@@ -58,11 +58,11 @@ The Flutter app lives in `app/` and reaches the core through `flutter_rust_bridg
 1. From the repository root, run `scripts/codegen.ps1` (Windows) or `sh scripts/codegen.sh` (macOS, Linux) to generate the bindings.
 2. From `app/`: `flutter run -d macos`, `-d windows` or an Android device.
 
-After changing the Rust API in `app/rust/src/api/`, run the codegen script again. To try the Vigil account against another account server, a debug build takes `--dart-define=VIGIL_ACCOUNT_URL=<url>` (release builds always use `https://api.xdeltacore.com`); `--dart-define=VIGIL_DEMO=true` starts the app with demo data and no account. More detail, including how releases are built and signed, is in `app/README.md`.
+After changing the Rust API in `app/rust/src/api/`, run the codegen script again. The app has no Vigil account since 0.2.0; `--dart-define=VIGIL_DEMO=true` starts it with demo data (fake `demo-*.example` servers, no network). More detail, including how releases are built and signed, is in `app/README.md`.
 
 ### Releases (author only)
 
-A release is published by pushing a tag `vX.Y.Z` equal to `version:` in `app/pubspec.yaml` and `appVersion` in `app/lib/version.dart`. The `Release` workflow builds the Windows, macOS and Android assets, signs the update manifest with the release key (`python scripts/release.py sign`), checks the signature against the key built into the app and publishes the GitHub Release. It stops if no release key is pinned in `core/src/update.rs`. See [SECURITY.md](SECURITY.md#release-key) for the key.
+A release is published by pushing a tag `vX.Y.Z` equal to `version:` in `app/pubspec.yaml` and `appVersion` in `app/lib/version.dart`. The `Release` workflow builds the Windows, macOS and Android assets, signs the update manifest with the release key (`python scripts/release.py sign`), checks the signature against the key built into the app and publishes the GitHub Release. It stops if no release key is pinned in `core/src/update.rs`. Separately, every push to `main` that touches `app/`, `core/` or the workflows publishes an automatic prototype release (`v<version>-proto.<run>`), signed with the release key when the secret exists; only the newest five are kept. See [SECURITY.md](SECURITY.md#release-key) for the key.
 
 | Folder | What it holds |
 |---|---|

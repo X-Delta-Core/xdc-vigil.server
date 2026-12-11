@@ -8,11 +8,14 @@ import '../app_state.dart';
 import '../core/keel_access.dart';
 import '../core/models.dart';
 import '../theme.dart';
+import '../ui/charts.dart';
+import '../ui/glass.dart';
 import '../widgets/device_image.dart';
 import '../widgets/pair_chrome.dart' show VigilBackButton;
 import '../widgets/private_network.dart';
 import '../widgets/rings.dart';
 import '../widgets/server_insights.dart';
+import 'alerts_screen.dart' show levelLabel, showAlertDetails;
 
 /// Server page: summary, alerts, open the Keel dashboard and (admins) the access tunnel.
 class ServerScreen extends StatefulWidget {
@@ -120,7 +123,6 @@ class _ServerScreenState extends State<ServerScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: VigilColors.surface,
         title: Text('Remover ${s.name}?'),
         content: Text('Este dispositivo deixa de ter acesso. Para voltar a adicioná-lo é preciso um novo QR code do Keel.'
             '${(state.phoneLink?.computers.isNotEmpty ?? false) ? ' Os computadores ligados que o receberam deste telemóvel também o removem.' : ''}'),
@@ -143,182 +145,180 @@ class _ServerScreenState extends State<ServerScreen> {
     });
   }
 
+
   @override
   Widget build(BuildContext context) {
+    final t = VigilTone.of(context);
     final state = AppScope.of(context);
     final summary = state.summaries[s.id];
+    final pad = VigilWidth.of(context) == VigilWidth.phone ? 18.0 : 28.0;
     if (!state.canView(s)) {
       return Scaffold(
-        body: VigilBackdrop(child: SafeArea(child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Align(alignment: Alignment.centerLeft, child: VigilBackButton(onTap: () => Navigator.of(context).maybePop())),
-            const SizedBox(height: 32),
-            PrivateNetworkNotice(state.core.networkKind(s.url)),
-            TextButton(onPressed: state.refreshing ? null : state.refresh, child: const Text('Voltar a verificar')),
-          ],
-        ))),
+        body: GlassBackdrop(
+          child: SafeArea(
+            child: ListView(
+              padding: EdgeInsets.all(pad),
+              children: [
+                Align(alignment: Alignment.centerLeft, child: VigilBackButton(onTap: () => Navigator.of(context).maybePop())),
+                const SizedBox(height: 32),
+                PrivateNetworkNotice(state.core.networkKind(s.url)),
+                const SizedBox(height: 12),
+                GlassButton(label: 'Voltar a verificar', icon: Icons.refresh_rounded, onTap: state.refreshing ? null : state.refresh),
+              ],
+            ),
+          ),
+        ),
       );
     }
     final health = state.healthOf(s);
     final off = state.offPrivateNetwork(s);
-    final statusColour = switch (health) {
-      Health.ok => VigilColors.ok,
-      Health.warn => VigilColors.warn,
-      Health.critical => VigilColors.critical,
-      Health.unknown => VigilColors.muted,
-    };
     final statusText = switch (health) {
       Health.ok => 'Operacional${summary != null && summary.uptime.inDays > 0 ? ' · uptime ${summary.uptime.inDays} d' : ''}',
       Health.warn => 'Aviso · ${summary?.alerts ?? 0} ${summary?.alerts == 1 ? 'alerta' : 'alertas'}',
       Health.critical => 'Crítico · ${summary?.alertsDanger ?? 0} ${summary?.alertsDanger == 1 ? 'alerta crítico' : 'alertas críticos'}',
       Health.unknown => off ? 'Fora da rede privada' : (state.errors.containsKey(s.id) ? 'Sem contacto' : 'A ligar…'),
     };
-    // Canvas Mobile-Server: header, the machine in its rings with the numbers, "Abrir Keel", quick actions.
-    return Scaffold(
-      backgroundColor: VigilColors.background,
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: VigilColors.gold,
-          onRefresh: () async {
-            await state.refresh();
-            await _loadAlerts();
-          },
-          child: ListView(padding: const EdgeInsets.fromLTRB(18, 14, 18, 24), children: [
-            Row(children: [
-              VigilBackButton(onTap: () => Navigator.of(context).maybePop()),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-                  const SizedBox(height: 2),
-                  Row(children: [
-                    StatusDot(health, size: 7),
-                    const SizedBox(width: 6),
-                    Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: statusColour))),
-                  ]),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: VigilColors.surface2, borderRadius: BorderRadius.circular(14), border: Border.all(color: VigilColors.line2)),
-                child: Text(s.isAdmin ? 'Administrador' : 'Operador',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC6CCC8))),
-              ),
-            ]),
-            const SizedBox(height: 16),
-            _MachineCard(server: s, summary: summary),
-            if (summary != null && summary.processes.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              ServerProcesses(summary.processes),
-            ],
-            const SizedBox(height: 16),
-            if (off) ...[PrivateNetworkNotice(state.core.networkKind(s.url)), const SizedBox(height: 16)],
-            if (summary == null && !off) ...[_Unavailable(state.errors[s.id]), const SizedBox(height: 16)],
-            SizedBox(
-              height: 54,
-              child: FilledButton.icon(
-                onPressed: off || _busy || (!s.isAdmin && _tunnel.phase != TunnelPhase.open) ? null : _openDashboard,
-                icon: _busy && _tunnel.phase == TunnelPhase.starting
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: VigilColors.background))
-                    : const Icon(Icons.lock_outline, size: 18),
-                label: Text(_busy && _tunnel.phase == TunnelPhase.starting ? 'A abrir o túnel…' : 'Abrir Keel',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                switch (_tunnel.phase) {
-                  TunnelPhase.open => _tunnel.expires != null
-                      ? 'Pelo túnel deste servidor · aberto até ${TimeOfDay.fromDateTime(_tunnel.expires!).format(context)}'
-                      : 'Pelo túnel deste servidor · aberto',
-                  TunnelPhase.starting => 'O túnel deste servidor está a abrir…',
-                  TunnelPhase.closed => s.isAdmin
-                      ? 'Abre sempre pelo túnel deste servidor (abre-o por $keelTunnelMinutes min se estiver fechado)'
-                      : 'Abre só pelo túnel, e o túnel está fechado. Peça a um administrador para o abrir.',
-                },
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontFamily: monoFamily,
-                    fontSize: 11.5,
-                    color: _tunnel.phase == TunnelPhase.open ? VigilColors.gold : VigilColors.muted),
-              ),
-            ),
-            if (s.plainHttp)
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: InfoPanel(icon: Icons.warning_amber_rounded, color: VigilColors.warn, text: 'Servidor numa rede privada sem HTTPS.'),
-              ),
-            const SizedBox(height: 20),
-            const Text('AÇÕES RÁPIDAS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
-            const SizedBox(height: 10),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 2.2,
-              children: [
-                _ActionTile(
-                  label: switch (_tunnel.phase) {
-                    TunnelPhase.closed => 'Túnel 15 min',
-                    TunnelPhase.starting => 'A abrir túnel…',
-                    TunnelPhase.open => 'Fechar túnel',
-                  },
-                  sub: s.isAdmin ? 'acesso temporário ao Keel' : 'Administrador',
-                  subColour: s.isAdmin ? null : VigilColors.maintenance,
-                  onTap: s.isAdmin && !_busy && !off ? _toggleTunnel : null,
-                ),
-                _ActionTile(
-                  label: 'Atualizar',
-                  sub: 'pedir o estado agora',
-                  onTap: _busy ? null : () => _run(() async {
-                          await state.refresh();
-                          await _loadAlerts();
-                          await _refreshTunnel();
-                        }),
-                ),
-                if (s.isAdmin && summary != null && summary.sites.any((site) => site.restartable))
-                  _ActionTile(
-                    label: 'Reiniciar projeto',
-                    sub: 'sem voltar a publicar',
-                    onTap: _busy || off ? null : () => _restartProject(summary.sites),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            if (summary != null) ...[
-              ServerInsights(summary: summary, stale: health == Health.unknown),
-              const SizedBox(height: 20),
-            ],
-            const Text('ALERTAS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: VigilColors.muted)),
-            const SizedBox(height: 10),
-            if (off)
-              const Muted('Alertas indisponíveis fora da rede privada.', size: 13)
-            else if (_alertsFailed)
-              const Muted('Não foi possível obter os alertas. Use Atualizar para tentar de novo.', size: 13)
-            else if (_alerts == null)
-              const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: VigilColors.gold)))
-            else if (_alerts!.isEmpty)
-              const Muted('Sem alertas abertos.', size: 13)
-            else
-              for (final a in _alerts!) _AlertTile(a),
-            const SizedBox(height: 12),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: VigilColors.critical),
-                onPressed: _busy ? null : _unpair,
-                icon: const Icon(Icons.link_off_rounded, size: 18),
-                label: const Text('Remover deste dispositivo'),
-              ),
-            ),
+    final wide = VigilWidth.of(context) != VigilWidth.phone;
+    final header = Row(children: [
+      VigilBackButton(onTap: () => Navigator.of(context).maybePop()),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Semantics(header: true, child: Text(s.name, overflow: TextOverflow.ellipsis, style: VigilType.title.copyWith(color: t.text))),
+          const SizedBox(height: 2),
+          Row(children: [
+            StatusDot(health, size: 7),
+            const SizedBox(width: 6),
+            Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis, style: VigilType.caption.copyWith(color: t.health(health), fontWeight: FontWeight.w700))),
           ]),
+        ]),
+      ),
+      const SizedBox(width: 8),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: t.glass, borderRadius: BorderRadius.circular(16), border: Border.all(color: t.edgeLo.withValues(alpha: .6))),
+        child: Text(s.isAdmin ? 'Administrador' : 'Operador', style: VigilType.caption.copyWith(color: t.textSoft, fontWeight: FontWeight.w800)),
+      ),
+    ]);
+    final keel = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (off) ...[PrivateNetworkNotice(state.core.networkKind(s.url)), const SizedBox(height: 16)],
+      if (summary == null && !off) ...[_Unavailable(state.errors[s.id]), const SizedBox(height: 16)],
+      GlassButton(
+        primary: true,
+        icon: Icons.lock_outline,
+        busy: _busy && _tunnel.phase == TunnelPhase.starting,
+        label: _busy && _tunnel.phase == TunnelPhase.starting ? 'A abrir o túnel…' : 'Abrir Keel',
+        onTap: off || _busy || (!s.isAdmin && _tunnel.phase != TunnelPhase.open) ? null : _openDashboard,
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          switch (_tunnel.phase) {
+            TunnelPhase.open => _tunnel.expires != null
+                ? 'Pelo túnel deste servidor · aberto até ${TimeOfDay.fromDateTime(_tunnel.expires!).format(context)}'
+                : 'Pelo túnel deste servidor · aberto',
+            TunnelPhase.starting => 'O túnel deste servidor está a abrir…',
+            TunnelPhase.closed => s.isAdmin
+                ? 'Abre sempre pelo túnel deste servidor (abre-o por $keelTunnelMinutes min se estiver fechado)'
+                : 'Abre só pelo túnel, e o túnel está fechado. Peça a um administrador para o abrir.',
+          },
+          textAlign: TextAlign.center,
+          style: VigilType.mono.copyWith(fontSize: 11.5, color: _tunnel.phase == TunnelPhase.open ? t.accent : t.muted),
+        ),
+      ),
+      if (s.plainHttp)
+        const Padding(padding: EdgeInsets.only(top: 12), child: InfoPanel(icon: Icons.warning_amber_rounded, text: 'Servidor numa rede privada sem HTTPS.')),
+    ]);
+    final actions = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const GlassOverline('Ações rápidas'),
+      LayoutBuilder(builder: (context, box) {
+        final w = (box.maxWidth - 10) / 2;
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          SizedBox(
+            width: w,
+            child: _ActionTile(
+              label: switch (_tunnel.phase) { TunnelPhase.closed => 'Túnel 15 min', TunnelPhase.starting => 'A abrir túnel…', TunnelPhase.open => 'Fechar túnel' },
+              sub: s.isAdmin ? 'acesso temporário ao Keel' : 'Administrador',
+              onTap: s.isAdmin && !_busy && !off ? _toggleTunnel : null,
+            ),
+          ),
+          SizedBox(
+            width: w,
+            child: _ActionTile(
+              label: 'Atualizar',
+              sub: 'pedir o estado agora',
+              onTap: _busy
+                  ? null
+                  : () => _run(() async {
+                        await state.refresh();
+                        await _loadAlerts();
+                        await _refreshTunnel();
+                      }),
+            ),
+          ),
+          if (s.isAdmin && summary != null && summary.sites.any((site) => site.restartable))
+            SizedBox(width: w, child: _ActionTile(label: 'Reiniciar projeto', sub: 'sem voltar a publicar', onTap: _busy || off ? null : () => _restartProject(summary.sites))),
+        ]);
+      }),
+    ]);
+    final alerts = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GlassOverline('Alertas', trailing: _alerts == null ? null : Text('${_alerts!.length}', style: VigilType.caption.copyWith(color: t.muted))),
+      if (off)
+        const EmptyNote(icon: Icons.vpn_lock_outlined, title: 'Alertas indisponíveis', text: 'Fora da rede privada não é possível pedir os alertas.')
+      else if (_alertsFailed)
+        const EmptyNote(icon: Icons.error_outline_rounded, title: 'Alertas não obtidos', text: 'Use Atualizar para tentar de novo.')
+      else if (_alerts == null)
+        Center(child: Padding(padding: const EdgeInsets.all(16), child: CircularProgressIndicator(color: t.accent)))
+      else if (_alerts!.isEmpty)
+        const EmptyNote(icon: Icons.check_circle_outline_rounded, title: 'Sem alertas abertos', text: 'Este servidor não tem nada a pedir a sua atenção.')
+      else
+        for (final a in _alerts!) Padding(padding: const EdgeInsets.only(bottom: 8), child: _AlertTile(server: s, alert: a)),
+    ]);
+    final insights = summary == null ? null : ServerInsights(summary: summary, stale: health == Health.unknown);
+    final remove = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: GlassButton(label: 'Remover deste dispositivo', icon: Icons.link_off_rounded, danger: true, compact: true, onTap: _busy ? null : _unpair),
+    );
+    return Scaffold(
+      body: GlassBackdrop(
+        child: SafeArea(
+          child: RefreshIndicator(
+            color: t.accent,
+            onRefresh: () async {
+              await state.refresh();
+              await _loadAlerts();
+            },
+            child: LayoutBuilder(builder: (context, box) {
+              final twoCols = box.maxWidth >= 900;
+              final left = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SpringIn(child: _MachineCard(server: s, summary: summary)),
+                const SizedBox(height: 16),
+                keel,
+                const SizedBox(height: 8),
+                actions,
+                alerts,
+                const SizedBox(height: 12),
+                remove,
+              ]);
+              return ListView(
+                padding: EdgeInsets.fromLTRB(pad, 14, pad, 28),
+                children: [
+                  header,
+                  const SizedBox(height: 16),
+                  if (twoCols && wide)
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(width: 360, child: left),
+                      const SizedBox(width: 24),
+                      Expanded(child: insights ?? const SizedBox.shrink()),
+                    ])
+                  else ...[
+                    left,
+                    if (insights != null) ...[const SizedBox(height: 20), insights],
+                  ],
+                ],
+              );
+            }),
+          ),
         ),
       ),
     );
@@ -327,11 +327,12 @@ class _ServerScreenState extends State<ServerScreen> {
   Future<void> _restartProject(List<SiteSummary> sites) async {
     final chosen = await showModalBottomSheet<SiteSummary>(
       context: context,
-      builder: (context) => SafeArea(child: ListView(shrinkWrap: true, children: [
-        const ListTile(title: Text('Escolher projeto para reiniciar')),
-        for (final site in sites.where((site) => site.restartable))
-          ListTile(title: Text(site.name), onTap: () => Navigator.pop(context, site)),
-      ])),
+      builder: (context) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          const ListTile(title: Text('Escolher projeto para reiniciar')),
+          for (final site in sites.where((site) => site.restartable)) ListTile(title: Text(site.name), onTap: () => Navigator.pop(context, site)),
+        ]),
+      ),
     );
     if (!mounted || chosen == null) return;
     final approve = await showDialog<bool>(
@@ -353,7 +354,7 @@ class _ServerScreenState extends State<ServerScreen> {
   }
 }
 
-/// The machine in its rings (cut-out picture, same as the fleet) with the four numbers (canvas chart card).
+/// The machine in its rings (cut-out picture) with the four numbers.
 class _MachineCard extends StatelessWidget {
   const _MachineCard({required this.server, required this.summary});
   final PairedServer server;
@@ -361,72 +362,76 @@ class _MachineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = VigilTone.of(context);
     final m = summary;
-    String mb(double v) => (v / 1e6).toStringAsFixed(1).replaceAll('.', ',');
-    Widget stat(String label, String value, [String unit = '', bool hot = false]) => Expanded(
+    Widget stat(String label, String value, {bool hot = false}) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: VigilColors.muted)),
+            Text(label, style: VigilType.overline.copyWith(fontSize: 10, color: t.muted)),
             const SizedBox(height: 4),
-            Text.rich(TextSpan(children: [
-              TextSpan(text: value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: hot ? VigilColors.warn : VigilColors.text)),
-              if (unit.isNotEmpty) TextSpan(text: unit, style: const TextStyle(fontSize: 11, color: VigilColors.muted)),
-            ])),
+            Text(value, style: VigilType.headline.copyWith(fontWeight: FontWeight.w800, color: hot ? t.warn : t.text)),
           ]),
         );
-    return Container(
+    return GlassCard(
+      strong: true,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: VigilColors.line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           ServerRings(kind: server.kind, cpu: m?.cpu, memory: m?.memory.percent, disk: m?.diskPercent, size: 128),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Agora', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+              Text('Agora', style: VigilType.callout.copyWith(color: t.text, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
-              Text(hardwareLine(server.hardware), style: const TextStyle(fontSize: 12.5, color: Color(0xFFC6CCC8))),
-              if (m != null && m.os.isNotEmpty) Text(m.os, style: const TextStyle(fontSize: 12, color: VigilColors.muted)),
+              Text(hardwareLine(server.hardware), style: VigilType.callout.copyWith(color: t.textSoft)),
+              if (m != null && m.os.isNotEmpty) Text(m.os, style: VigilType.caption.copyWith(color: t.muted)),
               const SizedBox(height: 4),
-              Text(
-                [Uri.parse(server.url).host, if (m != null && m.version.isNotEmpty) 'Keel ${m.version}'].join(' · '),
-                style: const TextStyle(fontFamily: monoFamily, fontSize: 11, color: VigilColors.muted),
-              ),
+              Text([Uri.parse(server.url).host, if (m != null && m.version.isNotEmpty) 'Keel ${m.version}'].join(' · '), style: VigilType.mono.copyWith(fontSize: 11, color: t.muted)),
             ]),
           ),
         ]),
         const SizedBox(height: 14),
         Row(children: [
-          stat('CPU', m == null ? '—' : '${m.cpu.round()}%', '', (m?.cpu ?? 0) >= 85),
-          stat('RAM', m == null ? '—' : '${m.memory.percent.round()}%', '', (m?.memory.percent ?? 0) >= 85),
-          stat('DISCO', m == null ? '—' : '${m.diskPercent.round()}%', '', (m?.diskPercent ?? 0) >= 85),
-          stat('REDE', m == null ? '—' : mb(m.rx + m.tx), m == null ? '' : ' MB/s'),
+          stat('CPU', m == null ? '—' : '${m.cpu.round()}%', hot: (m?.cpu ?? 0) >= 85),
+          stat('RAM', m == null ? '—' : '${m.memory.percent.round()}%', hot: (m?.memory.percent ?? 0) >= 85),
+          stat('DISCO', m == null ? '—' : '${m.diskPercent.round()}%', hot: (m?.diskPercent ?? 0) >= 85),
+          stat('REDE', m == null ? '—' : formatRate(m.rx + m.tx)),
         ]),
       ]),
     );
   }
 }
 
-/// Quick action (canvas: min 72 tall, radius 16; critical in coral).
+/// Quick action: a glass tile, at least 72 dp tall.
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.label, required this.sub, required this.onTap, this.subColour});
+  const _ActionTile({required this.label, required this.sub, required this.onTap});
   final String label;
   final String sub;
   final VoidCallback? onTap;
-  final Color? subColour;
 
   @override
-  Widget build(BuildContext context) => VigilGlass(radius: 18, child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
+  Widget build(BuildContext context) {
+    final t = VigilTone.of(context);
+    return Pressable(
+      onTap: onTap,
+      label: '$label, $sub',
+      radius: 20,
+      minSize: 72,
+      child: GlassSurface(
+        radius: 20,
+        shadow: false,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 72),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          alignment: Alignment.centerLeft,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: onTap == null ? VigilColors.muted : VigilColors.text)),
+            Text(label, style: VigilType.callout.copyWith(fontWeight: FontWeight.w800, color: onTap == null ? t.muted : t.text)),
             const SizedBox(height: 3),
-            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: subColour ?? VigilColors.muted)),
+            Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: VigilType.caption.copyWith(color: t.muted)),
           ]),
         ),
-      ));
+      ),
+    );
+  }
 }
 
 class _Unavailable extends StatelessWidget {
@@ -436,29 +441,35 @@ class _Unavailable extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InfoPanel(
         icon: Icons.cloud_off_outlined,
-        color: VigilColors.muted,
+        color: VigilTone.of(context).muted,
         text: error == null ? 'A obter o estado do servidor…' : 'Sem contacto com o servidor. $error',
       );
 }
 
 class _AlertTile extends StatelessWidget {
-  const _AlertTile(this.a);
-  final Alert a;
+  const _AlertTile({required this.server, required this.alert});
+  final PairedServer server;
+  final Alert alert;
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: VigilColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: VigilColors.line)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 5), child: StatusDot(a.health)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              if (a.detail.isNotEmpty) Text(a.detail, style: const TextStyle(fontSize: 12.5, color: VigilColors.muted)),
-            ]),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final t = VigilTone.of(context);
+    return GlassCard(
+      radius: 18,
+      padding: const EdgeInsets.all(12),
+      onTap: () => showAlertDetails(context, server, alert),
+      label: '${levelLabel(alert)}: ${alert.title}. ${alert.detail}. Toque para ver detalhes.',
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 4), child: StatusDot(alert.health)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(alert.title, style: VigilType.callout.copyWith(color: t.text, fontWeight: FontWeight.w800)),
+            if (alert.detail.isNotEmpty) Text(alert.detail, style: VigilType.caption.copyWith(color: t.muted)),
+          ]),
+        ),
+        Icon(Icons.chevron_right_rounded, color: t.muted),
+      ]),
+    );
+  }
 }

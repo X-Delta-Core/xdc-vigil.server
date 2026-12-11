@@ -7,17 +7,19 @@
 <a href="../de/account.md"><img src="../assets/v1/lang-de.svg" height="30" alt="Deutsch"/></a>
 </p>
 
-> Especificação histórica. A aplicação atual liga telemóveis e computadores diretamente por QR, sem conta Vigil. Consulta o [fluxo atual](../../app/README.md#flows).
-
 <img src="../assets/v1/page-account-pt.svg" width="100%" alt="XDC Vigil · Conta — todos os dispositivos, uma só lista. Conta opcional: lista de servidores cifrada, aprovação de dispositivos, entrega ao computador."/>
 
-# Conta Vigil (v1)
+# Conta Vigil (especificação, não está na app)
+
+> **Estado: não faz parte da app.** Esta é a especificação do módulo do lado do servidor (`Xdc.Modules.Vigil` na xdc-api) que a app atual não usa desde a 0.2.0. A app não tem conta: nada nela inicia sessão, sincroniza uma lista de servidores nem usa a caixa de correio da conta. O código da conta foi retirado da app e do núcleo Rust. O desenho mantém-se como referência para o módulo do servidor e os seus vetores de teste, e para um possível regresso.
+>
+> O que a substituiu é a ligação direta telemóvel-computador («Ligar telemóvel» no computador, «Computadores» no telemóvel): sem conta e sem relay, nada guardado nos servidores da X Delta Core. Vê [Fluxos no README da app](../../app/README.md#flows). Tudo o que se segue descreve o desenho e o módulo do servidor, não o comportamento da app hoje.
 
 <img src="../assets/v1/flow-account-pt.svg" width="100%" alt="Conta Vigil: iniciar sessão com Google ou com a conta X Delta Core, o novo dispositivo espera, os dois ecrãs mostram os mesmos 6 dígitos e um dispositivo de confiança aprova-o, a lista de servidores fica cifrada, e o telemóvel entrega servidores ao computador pela caixa de correio da conta."/>
 
-A conta Vigil é **opcional**. Sincroniza a lista de servidores entre os dispositivos do próprio utilizador e permite ao telemóvel entregar um servidor ao computador sem estarem na mesma rede. A app funciona por completo sem ela.
+A conta Vigil foi desenhada como **opcional**: sincronizaria a lista de servidores entre os dispositivos do próprio utilizador e permitiria ao telemóvel entregar um servidor ao computador sem estarem na mesma rede. A app funciona por completo sem ela e, desde a 0.2.0, nem sequer a inclui.
 
-O backend é o módulo `vigil` da xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL). O cliente é `core/src/account.rs` (pedidos e o cliente da conta), `core/src/vault.rs` (criptografia do cofre) e `core/src/link.rs` (adicionar um dispositivo), ligados à app Flutter pela ponte.
+O backend é o módulo `vigil` da xdc-api (`/api/vigil`, ASP.NET Core, PostgreSQL), que ainda está na xdc-api (ativado com `VIGIL_ENABLED`). O cliente era `account.rs` (pedidos e o cliente da conta), `vault.rs` (criptografia do cofre) e `link.rs` (adicionar um dispositivo) no núcleo Rust; estes ficheiros já não existem em `core/src`. Os únicos restos do lado do cliente são os vetores de teste e o seu gerador (secção 10).
 
 ## 1. Regras
 
@@ -241,9 +243,11 @@ Limites: as mensagens expiram ao fim de **10 minutos**; corpo com no máximo **6
 
 Servidor: `VIGIL_ENABLED=true`, `ConnectionStrings__Vigil`, `API_ORIGIN`, `DATA_ENCRYPTION_KEY`, `VIGIL_GOOGLE_CLIENT_ID`, `VIGIL_GOOGLE_CLIENT_SECRET`; para a conta X Delta Core, `XDC_SITE_ENABLED=true` e `ConnectionStrings__Default`. Migrações: `dotnet Xdc.Api.dll migrate vigil`.
 
-App: o servidor de contas é `https://api.xdeltacore.com` (o `--dart-define=VIGIL_ACCOUNT_URL=...` em tempo de compilação substitui-o só em compilações de depuração).
+App: nenhuma. A app 0.2.0 não se liga ao servidor de contas. No desenho anterior a app usava `https://api.xdeltacore.com` (substituível por um `--dart-define=VIGIL_ACCOUNT_URL=...` em tempo de compilação, só em compilações de depuração).
 
 ## 12. Fora da v1
+
+Além de a app já não incluir a conta, o desenho deixou de fora:
 
 - Por agora, o iOS usa o mesmo início de sessão por loopback; o ASWebAuthenticationSession com `vigil://account` está previsto e já é aceite pelo backend.
 - Notificações push para pedidos de ligação e mensagens da caixa de correio (a app consulta enquanto está aberta).

@@ -56,10 +56,12 @@ The second column is the constant in `VigilColors` (`app/lib/theme.dart`); a das
 | `ivory` | `ivory` | `#C9CED0` | The memory ring |
 | `text-soft` | (literal in `InfoPanel`) | `#C6CCC8` | Body text on cards and info panels |
 | `text-2` | `muted` | `#8C9699` | Secondary text, idle symbols |
-| `gold` | `gold` | `#DFBD72` | Accent: primary button, step labels, CPU ring, links, progress, focus ring |
+| `gold` | `gold` | `#E2C385` | Accent: primary button, step labels, CPU ring, links, progress, active tab, glass borders |
 | `gold-light` | - | `#F0D69F` | Gold text on dark surfaces, highlights (documentation visuals) |
 | `gold-deep` | - | `#A58D62` | Gradient ends, quiet gold labels (documentation visuals) |
-| `on-gold` | `goldInk` | `#14110A` | Text on a gold fill |
+| `on-gold` | `goldInk` | `#141008` | Text on a gold fill |
+
+The phone also draws two effects defined in `theme.dart`, not tokens of their own: `VigilGlass`, the translucent "Liquid Glass" material (22 px backdrop blur, a graphite-to-gold gradient fill at about 87 % opacity and a 1 px border in `gold` at about 33 %), and `VigilBackdrop`, a radial warm-graphite gradient (`#2C2418`, `#141718`, then `bg`) behind the phone screens.
 
 ### States
 
@@ -110,9 +112,9 @@ Checked with the WCAG 2.1 formula against every background the colour is drawn o
 | `text` on `bg` / `surface` / `surface-2` | 17.22 / 16.38 / 15.58 |
 | `text-soft` on `surface` | 11.63 |
 | `text-2` on `bg` / `surface` / `surface-2` / `notch` | 6.59 / 6.27 / 5.96 / 6.94 |
-| `gold` on `bg` / `surface` / `notch` | 11.08 / 10.54 / 11.66 |
+| `gold` on `bg` / `surface` / `notch` | 11.76 / 11.19 / 12.38 |
 | `gold-deep` on `surface` / `surface-2` | 5.95 / 5.66 |
-| `on-gold` on `gold` | 10.46 |
+| `on-gold` on `gold` | 11.18 |
 | `ok` / `warn` / `crit` / `maint` on `surface` | 10.33 / 10.24 / 10.40 / 7.77 |
 | `ok` / `warn` / `crit` on `notch` | 11.43 / 11.34 / 11.51 |
 | Status chip text on its own 10 % fill (`ok` / `warn` / `crit` / `maint`) | 8.72 / 8.61 / 8.75 / 6.74 |
@@ -214,10 +216,10 @@ On the desktop, Vigil has no ordinary window: it is this strip, always on top at
   - a search field (44 px, radius 15) for a server's name or address, with the "Ctrl Alt V" keycap; Enter opens the first result;
   - footer: the ring key (Disco, Memória, CPU, from outside in) and "Pedidos assinados · rede privada".
 - **Server page (in the drawer):** "‹ Frota", a 132 px ring, the name (28 px), a status pill, hardware and system, Keel version, host, uptime and role; **Abrir Keel**, **Túnel 15 min** (Administrator only) and **Remover** (with a confirm bar); tabs **Desempenho**, **Alertas** and **Acesso**.
-- **Sheets (in the drawer, 660 px tall, "‹ Frota" to go back):** **Adicionar servidor** (the private-network check and two cards, "Receber de um telemóvel" and "Adicionar com código"), **Conta Vigil**, **Definições** and **Análise da frota**.
-- **Definições:** "Iniciar com o Windows" / "Abrir o Vigil ao iniciar sessão" (off by default), Conta Vigil, the version and **Atualizações**, and **Sair do Vigil** in `crit`.
+- **Sheets (in the drawer, 660 px tall, "‹ Frota" to go back):** **Adicionar servidor** (the private-network check and two cards, "Receber de um telemóvel" and "Adicionar com código"), **Ligar telemóvel** (the QR code of the direct phone-to-computer link), **Definições** and **Análise da frota**.
+- **Definições:** sections Arranque ("Iniciar com o Windows" / "Abrir o Vigil ao iniciar sessão", off by default), Telemóvel (**Ligar telemóvel**), **Atualizações** and **Serviços de IA**, and **Sair do Vigil** in `crit`.
 - **Análise da frota:** one table of the current values of every server (state, CPU, memory, disk, sites) and the fleet sentence. Periods, charts, history and a PDF report are planned.
-- **Tray and menu bar:** Windows shows the app icon in the notification area (a click opens the drawer; the tooltip is the fleet sentence; a generic balloon on a new critical alert). macOS shows the Vigil mark in the menu bar. Both menus: **Abrir a frota**, **Adicionar servidor (código)**, **Conta Vigil**, **Definições**, **Sair do Vigil**.
+- **Tray and menu bar:** Windows shows the app icon in the notification area (a click opens the drawer; the tooltip is the fleet sentence; a generic balloon on a new critical alert). macOS shows the Vigil mark in the menu bar. Both menus: **Abrir a frota**, **Adicionar servidor (código)**, **Ligar telemóvel**, **Definições**, **Sair do Vigil**.
 
 ### Server ring
 
@@ -231,7 +233,7 @@ On the desktop, Vigil has no ordinary window: it is this strip, always on top at
 
 ### Machine photos
 
-Each machine is shown with a **photo of its kind**, the `server.hardware.kind` that Keel reports: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, and `unknown` for anything else. Keel detects the kind and an administrator can correct it in Keel; Vigil has no picker of its own. The photos are transparent PNG cut-outs in `app/assets/servers/<kind>.png`, 1024 px, made by `tools/server_photos.py` from Unsplash photos (Unsplash License, credits in `app/assets/servers/CREDITS.md`): the background is removed with rembg, holes are filled and the image is cropped. `vps`, `cloud` and `unknown` are rounded, feathered crops of a data-centre photo, since the real machine cannot be seen, and `container` uses the `vps` image.
+Each machine is shown with a **photo of its kind**, the `server.hardware.kind` that Keel reports: `mac-mini`, `mac-studio`, `mac-pro`, `imac`, `macbook`, `laptop`, `desktop`, `mini-pc`, `raspberry-pi`, `nas`, `vps`, `cloud`, `container`, `phone`, and `unknown` for anything else. Keel detects the kind and an administrator can correct it in Keel; Vigil has no picker of its own. The images are transparent PNG cut-outs in `app/assets/servers/<kind>.png`, generated for Vigil with OpenAI ImageGen (how they were made, and the credits for the Unsplash photos of the previous set, are in `app/assets/servers/CREDITS.md`). `tools/server_photos.py` documents how that previous photo set was prepared.
 
 - The photo is the same for every state; the state is carried by the ring and the label around it.
 - It sits inside the rings and on the server page, on any background, and is decoded at the size it is shown. The desktop strip shows glyphs, not photos.
@@ -274,18 +276,12 @@ Pill tabs: the active one in `gold` text on a 14 % gold fill with a 40 % gold bo
 
 The 6-digit code is shown in two groups of three. In the app (`pair_screen.dart`) each digit has its own box: 46 by 62 px, `surface` fill, `line-strong` border, radius 14, the digit in mono 28 px 500 in `text`, with a 14 px gap between the groups and the instruction above it: compare the code with the one shown in Keel, then approve there. The illustrations show the planned look: `042 917` in JetBrains Mono 600, `gold`, in one card with a gold border.
 
-### Vigil account, device approval and desktop code
+### Computer link and desktop code
 
-Three screens added with the optional account and the desktop code (`account_screen.dart`, `desktop_code_screen.dart`). They use the same tokens and components as the rest of the app; what is specific to them:
+The app has no Vigil account since 0.2.0, so the sign-in, sync and device-approval screens described in the earlier design (see [account.md](account.md)) are not in the app. Two flows use the same tokens and components as the rest of the app (`computers_screen.dart` and `phone_link_page.dart` for the direct phone-to-computer link, `desktop_code_screen.dart` for the desktop code); what is specific to them:
 
-- **Account code (`SasCode`).** The 6-digit code that a new device and the approving device both show, in one line in two groups (`123 456`), mono 44 px 800, `gold`, letter spacing 6 (10.54:1 on `surface`). Under it, one instruction: check that the other device shows exactly the same code before approving there. The approving device offers **Os códigos são iguais · Aprovar** (primary) and **Recusar** (secondary). The Keel pairing code keeps the boxed digits above, because the user compares it with Keel's screen, not with another Vigil device.
-- **Sign-in buttons.** The Google button follows Google's own dark button: `#131314` fill, `#8E918F` border, `#E3E3E3` text 16 px 600 (14.47:1), the four-colour Google mark, the app's 54 px height and radius 16. The X Delta Core button is a secondary button. There is no other provider.
-- **Account icon** in the server list's app bar, with a `gold` badge when a new device is waiting for approval.
-- **Sync state:** a card with a cloud icon in `ok` (synced, with the time) or `warn` (not synced yet).
-- **On other devices:** under the paired servers, an eyebrow "Noutros dispositivos" and one row per server held only by other account devices: a `text-2` server icon, the name, "host · em <devices>", and a lock. On a computer the row adds "a chegar do telemóvel" when the phone is Administrator, or "abrir no telemóvel para autorizar" when it is not. These rows have no state and do nothing when tapped.
-- **Deliveries to computers** (phone): one row per server and computer, with a state icon: check in `ok` (delivered), clock in `gold` (waiting), block in `text-2` (only Operator), error in `crit` (failed), and the reason in words.
+- **Phone-to-computer link.** On the computer, **Ligar telemóvel** shows a QR code in the drawer; on the phone, **Definições › Computadores** scans it once and lists the linked computers. No code is compared between the two Vigil devices; Keel decides and signs what is delegated.
 - **Desktop code screen:** eyebrow, headline, the steps to create the code in Keel, a text field for the code (`vigil://pair?...`) with a **Colar** (paste) button, the device name, and **Continuar**; then the Keel pairing code above while Keel's approval is awaited; then "Servidor adicionado." with a note that this computer cannot authorise other devices.
-- **Warnings** use an info panel in `warn` (losing every device loses the encrypted list); destructive account actions (remove a device, delete the account, start from zero) use `crit` text and a confirmation dialog.
 
 ### Private network
 
@@ -294,7 +290,7 @@ Three screens added with the optional account and the desktop code (`account_scr
 
 ### Confirmation
 
-Planned: an inline sheet in the drawer or a bottom sheet on the phone: what will happen ("Restart nginx on prod-web-01?"), where it is recorded ("It goes into Keel's audit log"), then the biometric prompt. Critical actions add the 2FA code and, to reboot a server, typing its name. Today the app asks for a confirmation dialog before unpairing a server and before the destructive account actions.
+Planned: an inline sheet in the drawer or a bottom sheet on the phone: what will happen ("Restart nginx on prod-web-01?"), where it is recorded ("It goes into Keel's audit log"), then the biometric prompt. Critical actions add the 2FA code and, to reboot a server, typing its name. Today the app asks for a plain confirmation dialog before unpairing a server and before restarting a project. On phones, an optional PIN and biometrics lock the whole app (`device_lock.dart`), but they are not asked per action.
 
 ## Iconography
 
@@ -309,11 +305,11 @@ Planned: an inline sheet in the drawer or a bottom sheet on the phone: what will
 
 ## In the app today
 
-Version 0.1.0 follows the colour tokens exactly (`app/lib/theme.dart` and `app/lib/desktop/notch_style.dart` hold the values in the tables above). These parts of this document are not built yet:
+Version 0.2.0 follows the colour tokens (`app/lib/theme.dart` and `app/lib/desktop/notch_style.dart` hold the values in the tables above). It has the gold identity, a floating "Liquid Glass" tab bar on the phone (Frota, Alertas, Definições, built on `VigilGlass`), the server rings around a machine photo, and the notch strip and capsule on the desktop. These parts of this document are not built yet:
 
 - the light theme (the app is dark only);
 - the Manrope, Fraunces and JetBrains Mono fonts (the app uses the platform font and `monospace`);
-- on the phone: the tabs, status chips, indicator tiles and the confirmation sheet;
+- on the phone: status chips, indicator tiles (the fleet counters are a simpler form) and the confirmation sheet;
 - in the desktop strip: the maintenance and tunnel glyphs and per-site health; the animated opening from the strip and shadows on the legend and drawer; the menu-bar panel with mini rings;
 - in the drawer: analysis periods, charts and a PDF report; the Discos, Serviços and Ações tabs and the Terminal; more settings (thresholds, appearance, sound, shortcut);
 - the `maint` state, which is defined but not yet shown anywhere.
@@ -330,3 +326,17 @@ The boards on this page and every README image are generated by `docs/assets/too
 O olho do Vigil enquadra dois módulos de servidor. O Keel usa a mesma pilha dourada dentro de uma quilha aberta. Grafite, dourado e cores de estado têm a mesma função nos dois produtos. O símbolo canónico do Vigil está em `assets/brand/vigil-mark.svg` e alimenta os ícones, a abertura da app e as variantes clara e escura.
 
 No telemóvel a frota pode ser pesquisada por nome ou endereço. A página do servidor mostra tendências, sites e diagnósticos. No desktop, o separador Diagnóstico agrupa as mesmas informações, a atualização manual e a cópia do resumo. A entrada móvel respeita a preferência de movimento reduzido.
+
+
+## Liquid Glass layer (app/lib/ui)
+
+The surfaces of the phone, tablet and desktop-window screens are built from `app/lib/ui/glass.dart`; the desktop capsule and its panels use the same pieces on a dark base.
+
+- **Tokens**: `VigilTone` (a `ThemeExtension`) has a dark and a light set: backdrop gradient and glow, glass fill, specular edge (bright top-left, soft bottom-right), text / soft / muted, accent (gold; a darker gold in light mode for 4.5:1 contrast), ok / warn / critical / info and the chart track. A unit test checks the 4.5:1 contrast of text colours on the composed glass in both sets.
+- **Surfaces**: `GlassSurface` (blur 22, translucent gradient fill, 1 px gradient edge, short specular highlight, soft shadow), `GlassCard`, `GlassButton` (52 dp; primary is a filled gold gradient), `GlassIconButton` (48 dp), `GlassChip`, `GlassSegmented`, `StatusBadge` (icon plus colour), `EmptyNote` (honest empty state).
+- **Motion**: one spring (`vigilSpring`, mass 1, stiffness 320, damping 26) for press feedback (`Pressable`, scale .96) and entrances (`SpringIn`); `SpringCurve` for the capsule and island. Every animation is skipped when the system asks to reduce motion.
+- **Haptics**: `Haptics.tap / confirm / warn`, phones only.
+- **Type scale** (`VigilType`): large title 32, title 22, headline 17, body 15, callout 13.5, caption 12, overline 11. Layouts wrap; text scaling up to 1.6 is covered by a test.
+- **Responsive**: `VigilWidth` (phone < 700, tablet < 1100, desktop): bottom glass tab bar vs side rail, one to three card columns, two-column server page.
+- **Charts** (`ui/charts.dart`): history chart with ranges that fit the data Keel sent (never extrapolated), metric toggles, scrub cursor, min/avg/max and trend; sparkline; usage bar.
+- **Dark-only screens**: pairing, scanner, computer link and the update panel are drawn with the fixed dark palette (`DarkScope`) and stay dark in light mode.

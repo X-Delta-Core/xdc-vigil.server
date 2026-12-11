@@ -1,10 +1,11 @@
-// XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:d02e533659d18e55 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
+﻿// XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:d02e533659d18e55 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
 import '../theme.dart';
+import '../ui/glass.dart';
 import 'device_image.dart';
 
 Color healthColor(Health h) => switch (h) {
@@ -33,7 +34,7 @@ class ServerRings extends StatelessWidget {
         child: SizedBox.square(
           dimension: size,
           child: CustomPaint(
-            painter: _RingsPainter(cpu: cpu, memory: memory, disk: disk),
+            painter: _RingsPainter(cpu: cpu, memory: memory, disk: disk, tone: VigilTone.of(context)),
             // The innermost ring's inner edge is at 0.30 * size from the centre; leave a small gap.
             child: Center(child: ExcludeSemantics(child: ServerPhoto(kind, size: size * 0.56))),
           ),
@@ -42,7 +43,8 @@ class ServerRings extends StatelessWidget {
 }
 
 class _RingsPainter extends CustomPainter {
-  _RingsPainter({this.cpu, this.memory, this.disk});
+  _RingsPainter({this.cpu, this.memory, this.disk, required this.tone});
+  final VigilTone tone;
   final double? cpu;
   final double? memory;
   final double? disk;
@@ -51,7 +53,7 @@ class _RingsPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final stroke = size.width * 0.045;
     final center = size.center(Offset.zero);
-    final rings = [(disk, VigilColors.ok), (memory, VigilColors.ivory), (cpu, VigilColors.gold)];
+    final rings = [(disk, tone.ok), (memory, tone.info), (cpu, tone.accent)];
     for (var i = 0; i < rings.length; i++) {
       final radius = size.width / 2 - stroke / 2 - i * stroke * 1.7;
       final rect = Rect.fromCircle(center: center, radius: radius);
@@ -59,10 +61,10 @@ class _RingsPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = stroke
-            ..color = VigilColors.line);
+            ..color = tone.track);
       final value = rings[i].$1;
       if (value == null) continue;
-      final color = value >= 85 ? VigilColors.warn : rings[i].$2;
+      final color = value >= 85 ? tone.warn : rings[i].$2;
       canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * (value.clamp(0, 100) / 100), false,
           Paint()
             ..style = PaintingStyle.stroke
@@ -73,7 +75,7 @@ class _RingsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RingsPainter old) => old.cpu != cpu || old.memory != memory || old.disk != disk;
+  bool shouldRepaint(_RingsPainter old) => old.cpu != cpu || old.memory != memory || old.disk != disk || old.tone != tone;
 }
 
 /// Health mark. Each state has its own shape as well as its colour, so it never depends on colour alone:
@@ -133,21 +135,22 @@ class _StatusDotState extends State<StatusDot> with SingleTickerProviderStateMix
       label: label,
       child: FadeTransition(
         opacity: Tween<double>(begin: 1, end: 0.45).animate(_pulse),
-        child: CustomPaint(size: Size.square(side), painter: _StatusPainter(widget.health)),
+        child: CustomPaint(size: Size.square(side), painter: _StatusPainter(widget.health, VigilTone.of(context))),
       ),
     );
   }
 }
 
 class _StatusPainter extends CustomPainter {
-  _StatusPainter(this.health);
+  _StatusPainter(this.health, this.tone);
   final Health health;
+  final VigilTone tone;
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
     final r = size.width / 2;
-    final fill = Paint()..color = healthColor(health);
+    final fill = Paint()..color = tone.health(health);
     switch (health) {
       case Health.ok:
         canvas.drawCircle(c, r * 0.72, fill);
@@ -175,10 +178,10 @@ class _StatusPainter extends CustomPainter {
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.4
-              ..color = VigilColors.muted);
+              ..color = tone.muted);
     }
   }
 
   @override
-  bool shouldRepaint(_StatusPainter old) => old.health != health;
+  bool shouldRepaint(_StatusPainter old) => old.health != health || old.tone != tone;
 }

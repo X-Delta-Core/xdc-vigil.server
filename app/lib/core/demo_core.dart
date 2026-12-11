@@ -1,5 +1,6 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:7cf56f2e6e7c624c - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'models.dart';
@@ -87,8 +88,8 @@ class DemoCore implements VigilCore {
       os: 'Linux (demo)',
       uptime: Duration(days: s.days, hours: 5),
       cpu: s.cpu,
-      memory: Usage(s.mem * 0.16, 16),
-      disk: Usage(s.disk * 5, 500),
+      memory: Usage(s.mem * 0.16e9, 16e9),
+      disk: Usage(s.disk * 5e9, 500e9),
       load: [s.cpu / 40, s.cpu / 45, s.cpu / 50],
       rx: 1.2e6,
       tx: 0.4e6,
@@ -97,15 +98,36 @@ class DemoCore implements VigilCore {
       alertsDanger: s.down,
       alertsWarning: s.alerts - s.down,
       hardware: server.hardware,
+      host: HostInfo(
+        kernel: '6.8.0-demo',
+        arch: 'x86_64',
+        cpuName: 'Demo CPU (fictício)',
+        cores: 8,
+        disks: [
+          (mount: '/', device: '/dev/demo1', filesystem: 'ext4', used: s.disk * 5e9, total: 500e9, percent: s.disk),
+          (mount: '/data', device: '/dev/demo2', filesystem: 'xfs', used: 120e9, total: 1000e9, percent: 12),
+        ],
+      ),
+      perCpu: [for (var c = 0; c < 8; c++) (s.cpu + (c % 3 - 1) * 9 + (c * 7 % 11)).clamp(1, 100).toDouble()],
+      swap: const Usage(0.3e9, 2e9),
+      diskRead: 1.8e6,
+      diskWrite: 0.9e6,
+      processCount: 187,
       processes: const [
         (name: 'xdc-panel', pid: 1189, cpu: 3.2, memory: 102760448),
         (name: 'cloudflared', pid: 1264, cpu: 1.4, memory: 85983232),
+        (name: 'postgres', pid: 912, cpu: 1.1, memory: 268435456),
         (name: 'tailscaled', pid: 606, cpu: .8, memory: 41943040),
+        (name: 'nginx', pid: 733, cpu: .4, memory: 31457280),
       ],
       history: [
-        for (var i = 12; i >= 0; i--)
-          (at: now.subtract(Duration(minutes: i * 5)), cpu: (s.cpu - i % 4 * 3).clamp(0, 100).toDouble(),
-           memory: s.mem - i % 3, disk: s.disk - i * .12),
+        for (var i = 60; i >= 0; i -= 2)
+          (
+            at: now.subtract(Duration(minutes: i)),
+            cpu: (s.cpu + 8 * math.sin(i / 7) - (i % 5)).clamp(1, 100).toDouble(),
+            memory: (s.mem + 3 * math.sin(i / 11)).clamp(1, 100).toDouble(),
+            disk: s.disk - i * .02,
+          ),
       ],
       sites: [
         for (var i = 1; i <= s.up + s.down; i++)
