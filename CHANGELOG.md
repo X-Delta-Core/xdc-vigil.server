@@ -15,7 +15,7 @@ Vigil is in the **0.x** phase (pre-1.0) and in development. Every change to `mai
 
 The pairing protocol has its own version (`v` in the QR code), shared with [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server). A change to the protocol is made in both repositories together and noted here.
 
-## Unreleased · Liquid Glass redesign
+## 0.3.0 · Liquid Glass redesign (tag `v0.3.0`)
 
 - **Liquid Glass interface** on phone, tablet and desktop windows: translucent blurred surfaces with specular edges, spring motion, haptics on phones, one type scale, **light and dark** (follows the system), 48 dp targets, semantics, reduced-motion support and large-text layouts. A glass tab bar on phones and a side rail on wide screens; the fleet is a responsive grid.
 - **More information inside the app**, from real Keel fields only: a health sentence, CPU / memory / disk / network / load / swap / disk I/O / per-core use, volumes, the last hour of history with ranges, scrubbing, min/avg/max and trends; sites with search and filter; processes with search and sort; system details and update status; alert details with severity filter and search. What the Keel device API does not carry (temperatures, containers, site visits and traffic, pending server updates) is shown as an honest empty state.

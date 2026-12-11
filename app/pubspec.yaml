@@ -2,7 +2,7 @@
 name: vigil
 description: "XDC Vigil - your Keel servers at a glance, on desktop and phone."
 publish_to: 'none'
-version: 0.2.0+1
+version: 0.3.0+1
 
 environment:
   sdk: ^3.7.0
