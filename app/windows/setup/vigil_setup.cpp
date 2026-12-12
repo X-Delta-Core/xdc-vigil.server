@@ -929,7 +929,7 @@ void Draw(ID2D1RenderTarget* rt, const View& v) {
       y += title(update ? tr(L"O XDC Vigil foi atualizado", L"XDC Vigil was updated") : tr(L"O XDC Vigil está pronto", L"XDC Vigil is ready"), y) + 10;
       if (v.updateMode) {
         y += body(std::wstring(tr(L"Versão ", L"Version ")) + v.version + tr(L" instalada e a funcionar. Os seus servidores e ligações foram mantidos.",
-                                                                              L" installed and running. Your servers and links were kept.")),
+                                                                              L" installed and running. Your servers and links were kept."),
                   y) + 6;
         notesBlock(y);
         buttons(L"", tr(L"Concluir", L"Finish"), Kind::Primary);
