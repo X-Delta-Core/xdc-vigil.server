@@ -70,6 +70,6 @@ Vigil installs an update only if its manifest is signed with the X Delta Core **
 
 ## Supported versions
 
-Vigil is in development (0.x, current version 0.2.0). Security fixes go to the latest release and reach installed apps through the signed updater. Installers are not code-signed with an Authenticode or Apple Developer certificate, so Windows SmartScreen and macOS Gatekeeper warn; update manifests are signed with the release key.
+Vigil is in development (0.x, current version 0.3.0). Security fixes go to the latest release and reach installed apps through the signed updater. Installers are not code-signed with an Authenticode or Apple Developer certificate, so Windows SmartScreen and macOS Gatekeeper warn; update manifests are signed with the release key.
 
 <img src="docs/assets/v1/footer-en.svg" width="100%" alt="XDC Vigil by X Delta Core. Faro, Portugal. XDC Source-Available License 1.0."/>

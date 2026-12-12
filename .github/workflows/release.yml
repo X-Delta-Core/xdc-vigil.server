@@ -119,12 +119,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      # flutter-action's setup script needs `unzip` to unpack the SDK, and the Windows image no longer has it on the
+      # bash PATH (it failed with "unzip: command not found", exit code 127). A cache hit skips the download.
+      - name: unzip for the Flutter setup script
+        shell: bash
+        working-directory: .
+        run: command -v unzip >/dev/null 2>&1 || choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          # Same as flutter.yml (its Windows job passes): the SDK comes from the cache instead of a fresh download,
-          # which failed with exit code 127 in the setup step of this job.
           cache: true
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install flutter_rust_bridge_codegen --version ${{ env.FRB_VERSION }} --locked
@@ -300,6 +304,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Gradle dependencies are restored from the cache (also filled by flutter.yml), so a Maven Central
+          # rate limit (HTTP 429) does not stop the release when the cache has them.
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle*
+            app/android/gradle/wrapper/gradle-wrapper.properties
       - name: Ensure Android SDK Platform 36
         run: |
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is unavailable}}"
@@ -335,7 +345,13 @@ jobs:
           VIGIL_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           VIGIL_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release --build-name=${{ needs.preflight.outputs.version }} --build-number=${{ github.run_number }} --dart-define=VIGIL_VERSION=${{ needs.preflight.outputs.version }}
+          # Maven Central sometimes answers 429 (Too Many Requests) to shared runner addresses: wait and try again.
+          for attempt in 1 2 3 4; do
+            if flutter build apk --release --build-name=${{ needs.preflight.outputs.version }} --build-number=${{ github.run_number }} --dart-define=VIGIL_VERSION=${{ needs.preflight.outputs.version }}; then break; fi
+            if [ "$attempt" = 4 ]; then echo 'The APK build failed 4 times'; exit 1; fi
+            echo "Build attempt $attempt failed; waiting $((attempt * 60)) s before trying again"
+            sleep $((attempt * 60))
+          done
           cp build/app/outputs/flutter-apk/app-release.apk ../vigil-android.apk
           rm -f "$RUNNER_TEMP/vigil-release.jks"
       - uses: actions/upload-artifact@v5
