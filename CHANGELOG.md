@@ -15,6 +15,14 @@ Vigil is in the **0.x** phase (pre-1.0) and in development. Every change to `mai
 
 The pairing protocol has its own version (`v` in the QR code), shared with [XDC Keel](https://github.com/X-Delta-Core/xdc-keel.server). A change to the protocol is made in both repositories together and noted here.
 
+## 0.3.1 · Windows update that works (tag `v0.3.1`)
+
+- **Fixed: on Windows the update closed Vigil and installed nothing.** The helper script that swaps the folder had a syntax error (the uninstall-entry block was glued to the previous line), so PowerShell refused to run it after Vigil had already quit. The test now runs the script with a version, as the app does.
+- **Windows now updates through Vigil's own installer in update mode** (`Vigil-Setup-x64.exe --update`, the same screen as the first install): "Update from X to Y", the release notes, a real progress bar, **Finish** and an error screen with **Try again**. It runs as a separate detached process; Vigil quits only after it started, the installer waits for Vigil to exit, keeps the replaced version as `Vigil.previous`, starts the new version and puts the previous one back if the new one does not report that it started. Data in `%APPDATA%\X Delta Core\XDC Vigil` is never touched. The signed manifest keeps the `.zip` update entry for older apps; the app picks the Setup installer entry (its SHA-256 and size are signed too).
+- **Updates panel** (all desktops): "Update from X to Y", release notes from the GitHub release, and a reminder that Vigil closes while updating.
+- **Note:** apps older than 0.3.1 still use the old script and cannot update themselves; run `Vigil-Setup-x64.exe` of 0.3.1 over them once.
+- Version numbers: app, Rust crates and the installer resource are 0.3.1.
+
 ## 0.3.0 · Liquid Glass redesign (tag `v0.3.0`)
 
 - **Liquid Glass interface** on phone, tablet and desktop windows: translucent blurred surfaces with specular edges, spring motion, haptics on phones, one type scale, **light and dark** (follows the system), 48 dp targets, semantics, reduced-motion support and large-text layouts. A glass tab bar on phones and a side rail on wide screens; the fleet is a responsive grid.

@@ -49,8 +49,10 @@ Future<InstallScript> writeInstallScript({
     final safeVersion = version != null && RegExp(r'^[0-9]+(\.[0-9]+){1,3}$').hasMatch(version) ? version : null;
     final registry = safeVersion == null
         ? ''
-        : '''
-      try {
+        // The leading "\n" matters: Dart drops the first line break of a ''' string, which glued this block to the
+        // `Log '...'` line before it, a PowerShell syntax error that stopped the whole script from running (the
+        // app had already quit, so the update "closed Vigil and did nothing").
+        : '''\n      try {
         \$key = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{1BEE10F7-C397-43C8-AD7F-888F2AD9D4A2}_is1'
         if (Test-Path -LiteralPath \$key) {
           Set-ItemProperty -LiteralPath \$key -Name DisplayVersion -Value '$safeVersion'

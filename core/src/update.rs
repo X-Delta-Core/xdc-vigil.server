@@ -257,11 +257,21 @@ pub fn evaluate(bytes: &[u8], signature_b64: &str, keys: &[KeelKey], current: &s
     if platform == Platform::Ios {
         return Ok(Some((m, None)));
     }
-    let mut matching = m.assets.iter().filter(|a| a.kind == KIND_UPDATE && a.platform == platform.as_str());
-    let asset = matching.next().cloned().ok_or(Error::Update("no update for this platform"))?;
-    if matching.next().is_some() {
-        return Err(Error::BadResponse("update asset"));
-    }
+    // Windows installs through Vigil's own Setup program in update mode (it shows the progress, keeps the
+    // previous version and rolls back); the .zip stays in the manifest for older apps and as a fallback.
+    let unique = |kind: &str| -> Result<Option<ManifestAsset>> {
+        let mut matching = m.assets.iter().filter(|a| a.kind == kind && a.platform == platform.as_str());
+        let first = matching.next().cloned();
+        if matching.next().is_some() {
+            return Err(Error::BadResponse("update asset"));
+        }
+        Ok(first)
+    };
+    let preferred = if platform == Platform::WindowsX64 { unique(KIND_INSTALLER)? } else { None };
+    let asset = match preferred {
+        Some(a) => a,
+        None => unique(KIND_UPDATE)?.ok_or(Error::Update("no update for this platform"))?,
+    };
     Ok(Some((m, Some(asset))))
 }
 
@@ -468,7 +478,7 @@ mod tests {
         let sig = sign(&k, &m);
         let (man, asset) = evaluate(&m, &sig, &[p], "0.1.0", Platform::WindowsX64).unwrap().unwrap();
         assert_eq!(man.version, "0.2.0");
-        assert_eq!(asset.unwrap().name, "vigil-windows-x64.zip");
+        assert_eq!(asset.unwrap().name, "Vigil-Setup-x64.exe");
 
         let dir = std::env::temp_dir().join(format!("vigil-update-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -558,11 +568,10 @@ mod tests {
         ] {
             assert!(check(serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","assets":[bad.clone()]})).is_err(), "{bad}");
         }
-        // A release with only an installer for this platform has no update for it.
-        assert_eq!(
-            check(serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","assets":[inst("Vigil-Setup-x64.exe","windows-x64","installer")]})).unwrap_err(),
-            Error::Update("no update for this platform")
-        );
+        // Windows may update through the Setup installer alone; macOS (.dmg) has no in-app update from an installer.
+        assert!(check(serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","assets":[inst("Vigil-Setup-x64.exe","windows-x64","installer")]})).is_ok());
+        let mac = serde_json::to_vec(&serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","assets":[inst("Vigil-macOS.dmg","macos-universal","installer")]})).unwrap();
+        assert_eq!(evaluate(&mac, &sign(&k, &mac), &[p], "0.1.0", Platform::MacosUniversal).unwrap_err(), Error::Update("no update for this platform"));
         // Two assets for the same platform is ambiguous.
         let two = serde_json::json!({"v":1,"app":"xdc-vigil","version":"0.2.0","assets":[asset("a.zip","windows-x64",&good), asset("b.zip","windows-x64",&good)]});
         assert!(check(two).is_err());

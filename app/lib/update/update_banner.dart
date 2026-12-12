@@ -322,6 +322,13 @@ class _UpdatePanelState extends State<UpdatePanel> {
         TextSpan(text: offer.version, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: VigilColors.gold)),
         if (offer.assetSize > 0) TextSpan(text: '   ${_mb(offer.assetSize)} MB', style: const TextStyle(fontSize: 12.5, color: VigilColors.muted)),
       ])),
+      Text('Atualizar de $appVersion para ${offer.version}', style: const TextStyle(fontSize: 12.5, color: VigilColors.muted)),
+      if (u.notes != null && u.notes!.isNotEmpty && u.phase != UpdatePhase.failed) ...[
+        const SizedBox(height: 12),
+        const Text('NOVIDADES', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: VigilColors.gold)),
+        const SizedBox(height: 4),
+        Text(u.notes!, maxLines: 8, overflow: TextOverflow.ellipsis, style: soft),
+      ],
       const SizedBox(height: 6),
       if (step >= 0) ...[
         const SizedBox(height: 6),
@@ -341,8 +348,9 @@ class _UpdatePanelState extends State<UpdatePanel> {
               ? (Platform.isIOS ? 'Disponível na App Store / TestFlight.' : 'Transfira a nova versão na página de versões.')
               : Platform.isAndroid
                   ? 'O Vigil transfere e verifica a versão; o Android pede-lhe confirmação para instalar.'
-                  : 'O Vigil transfere e verifica a versão, fecha, instala e volta a abrir sozinho (cerca de 10 segundos). '
-                      'Se a nova versão não arrancar, volta automaticamente à atual.',
+                  : 'O Vigil transfere e verifica a versão, e abre a janela do instalador: fecha, instala e volta a abrir sozinho '
+                      '(cerca de 10 segundos). Guarde o que estiver a fazer: o Vigil fecha durante a atualização. '
+                      'Se a nova versão não arrancar, volta automaticamente à atual e os seus dados ficam intactos.',
           style: soft,
         ),
     ];

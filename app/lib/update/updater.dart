@@ -1,5 +1,6 @@
 // XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:8f7d05ae38848e56 - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -75,6 +76,9 @@ class Updater extends ChangeNotifier {
   String? updatedFrom;
   String? installationNotice;
 
+  /// Release notes of [offer] (plain text), when GitHub answered.
+  String? notes;
+
   /// A download already verified for [offer] (Android retries after the permission without downloading again).
   File? _verified;
   Timer? _periodic;
@@ -118,6 +122,13 @@ class Updater extends ChangeNotifier {
     if (core.isDemo) return;
     try {
       final d = await _dir();
+      // The installer of the last update has done its job (it could not delete itself while running).
+      for (final leftover in ['Vigil-Setup-x64.exe', 'release-notes.txt']) {
+        try {
+          final f = File('${d.path}${Platform.pathSeparator}$leftover');
+          if (await f.exists() && !(updateReady && leftover.endsWith('.exe'))) await f.delete();
+        } catch (_) {}
+      }
       final preference = File('${d.path}${Platform.pathSeparator}automatic');
       automatic = await preference.exists() && (await preference.readAsString()).trim() == 'on';
       final attempt = _attemptFile(d);
@@ -216,8 +227,12 @@ class Updater extends ChangeNotifier {
       final found = await core.checkUpdate(currentVersion: appVersion, platform: platform);
       lastChecked = DateTime.now();
       lastError = null;
-      if (found?.version != offer?.version) _verified = null;
+      if (found?.version != offer?.version) {
+        _verified = null;
+        notes = null;
+      }
       offer = found;
+      if (found != null && notes == null && !Platform.isIOS) unawaited(_loadNotes(found.version));
       if (found == null) {
         _set(UpdatePhase.upToDate);
       } else if (before == UpdatePhase.needsPermission || before == UpdatePhase.waitingInstaller) {
@@ -360,6 +375,7 @@ class Updater extends ChangeNotifier {
   /// one back if the new version does not write its start-up marker within 60 s.
   Future<void> _installDesktop(File archive, String version) async {
     final dir = await _dir();
+    if (Platform.isWindows && archive.path.toLowerCase().endsWith('.exe')) return _installWindowsSetup(archive, version, dir);
     final target = installTarget();
     final marker = '${dir.path}${Platform.pathSeparator}started-$version';
     final script = await writeInstallScript(
@@ -380,6 +396,77 @@ class Updater extends ChangeNotifier {
       rethrow;
     }
     exit(0);
+  }
+
+  /// Windows: hands the verified Vigil-Setup-x64.exe (its SHA-256 is in the signed manifest) to the installer in
+  /// update mode. The installer is a separate, detached process with its own window (progress, release notes,
+  /// «Tentar de novo»); this app only quits once that process exists. The installer waits for this process,
+  /// swaps the folder keeping `<folder>.previous`, starts the new version and rolls back if it does not start.
+  Future<void> _installWindowsSetup(File setup, String version, Directory dir) async {
+    final sep = Platform.pathSeparator;
+    // The installer always works on %LOCALAPPDATA%\Programs\Vigil; a copy run from anywhere else (a build folder,
+    // a portable copy) would stay as it is while another one got installed.
+    final local = Platform.environment['LOCALAPPDATA'];
+    if (local == null || installTarget().path.toLowerCase() != '$local\\Programs\\Vigil'.toLowerCase()) {
+      throw const VigilException('Esta cópia do Vigil não foi instalada pelo instalador. Execute o Vigil-Setup-x64.exe da página de versões.');
+    }
+    final notesFile = File('${dir.path}${sep}release-notes.txt');
+    try {
+      await notesFile.writeAsString(notes ?? '');
+    } catch (_) {
+      // Notes are only shown; the update does not depend on them.
+    }
+    final pending = File('${dir.path}${sep}pending-version');
+    await pending.writeAsString(version);
+    try {
+      await Process.start(
+        setup.path,
+        ['--update', '--from', appVersion, '--wait-pid', '$pid', '--relaunch', '--notes', notesFile.path],
+        workingDirectory: dir.path,
+        mode: ProcessStartMode.detached,
+      );
+    } catch (_) {
+      await pending.delete();
+      rethrow;
+    }
+    // Give the installer a moment to open its window before this one closes.
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    exit(0);
+  }
+
+  /// "Novidades" of the offered version: the release description on GitHub, best effort, shown as plain text.
+  Future<void> _loadNotes(String version) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final req = await client.getUrl(Uri.parse('https://api.github.com/repos/X-Delta-Core/xdc-vigil.server/releases/tags/v$version'));
+      req.headers.set(HttpHeaders.userAgentHeader, 'XDC-Vigil-Updater/$appVersion');
+      req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      if (resp.statusCode != 200) return;
+      final body = await resp.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
+      final text = (jsonDecode(body) as Map<String, dynamic>)['body'];
+      if (text is String && offer?.version == version) {
+        notes = cleanNotes(text);
+        notifyListeners();
+      }
+    } catch (_) {
+      // No notes: the panel and the installer simply do not show the section.
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Release description as short plain text: no markdown marks, no links, at most [max] characters.
+  @visibleForTesting
+  static String cleanNotes(String md, {int max = 500}) {
+    final lines = <String>[];
+    for (var l in md.replaceAll('\r', '').split('\n')) {
+      l = l.replaceFirst(RegExp(r'^\s*[-*+]\s+'), '• ').replaceFirst(RegExp(r'^\s*#+\s*'), '');
+      l = l.replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!).replaceAll(RegExp(r'[*_`>]'), '').trim();
+      if (l.isNotEmpty) lines.add(l);
+    }
+    final t = lines.join('\n');
+    return t.length <= max ? t : '${t.substring(0, max - 1).trimRight()}…';
   }
 
   /// Rollback to the copy kept by the last update, when there is one.

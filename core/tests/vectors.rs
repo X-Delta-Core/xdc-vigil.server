@@ -127,7 +127,8 @@ fn update_vector_from_release_script() {
     let sig = v["signature"].as_str().unwrap();
     let (m, asset) = evaluate(manifest, sig, &[key], "0.1.0", Platform::WindowsX64).unwrap().unwrap();
     assert_eq!(m.version, "0.2.0");
-    assert_eq!(asset.unwrap().name, "vigil-windows-x64.zip");
+    // Windows updates through the Setup program (installer entry); the .zip is kept for older apps.
+    assert_eq!(asset.unwrap().name, "Vigil-Setup-x64.exe");
 
     let path = std::env::temp_dir().join(format!("vigil-update-vector-{}.zip", std::process::id()));
     std::fs::write(&path, v["asset"].as_str().unwrap()).unwrap();

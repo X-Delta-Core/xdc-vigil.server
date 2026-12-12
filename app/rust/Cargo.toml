@@ -1,7 +1,7 @@
 # XDC Vigil - (c) 2026 X Delta Core - XDC-SIG:fd80c3078a17c1be - XDC Source-Available License 1.0: free to use, no modification, no resale - github.com/X-Delta-Core/xdc-vigil.server
 [package]
 name = "vigil_bridge"
-version = "0.1.0"
+version = "0.3.1"
 edition = "2021"
 publish = false
 description = "flutter_rust_bridge glue between the Vigil Flutter app and vigil-core"

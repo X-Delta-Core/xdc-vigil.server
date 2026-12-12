@@ -380,7 +380,34 @@ struct Options {
   bool autostart = false;
   bool desktopIcon = false;
   bool removeData = false;
+  // Update mode (started by the app: `--update --from X --wait-pid N --relaunch --notes file`).
+  bool update = false;
+  bool relaunch = false;
+  DWORD waitPid = 0;
+  std::wstring from;
 };
+
+/// Waits for the app that started the update to exit by itself (it saves its state), up to `ms`.
+void WaitForPid(DWORD pid, DWORD ms) {
+  if (!pid) return;
+  if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid)) {
+    WaitForSingleObject(h, ms);
+    CloseHandle(h);
+  }
+}
+
+/// After an update the new Vigil writes `started-<version>` in its data folder; no marker means it did not start.
+bool WaitForStartMarker(const Paths& p, const std::wstring& version, DWORD ms) {
+  const fs::path marker = p.data / L"updates" / (L"started-" + version);
+  for (DWORD waited = 0; waited < ms; waited += 500) {
+    std::error_code ec;
+    if (fs::exists(marker, ec)) return true;
+    Sleep(500);
+  }
+  return false;
+}
+
+void LaunchVigil();
 
 /// Unpacks the payload into <app>.new, swaps it with the installed folder, writes the uninstaller, the
 /// registry entry and the shortcuts. Returns an empty string on success, otherwise what went wrong.
@@ -389,6 +416,8 @@ std::wstring Install(const Options& o, Progress& pr) {
   const std::wstring version = PayloadVersion();
   Log(L"install " + version + L" into " + p.app.wstring());
   pr.Set(0.03f, tr(L"A fechar o Vigil…", L"Closing Vigil…"));
+  // Update mode: the app that started us is closing by itself; give it time to save before anything is forced.
+  if (o.update) WaitForPid(o.waitPid, 30000);
   StopVigil(p);
 
   pr.Set(0.08f, tr(L"A preparar os ficheiros…", L"Preparing files…"));
@@ -410,7 +439,8 @@ std::wstring Install(const Options& o, Progress& pr) {
   }
 
   const fs::path staging = p.app.wstring() + L".new";
-  const fs::path old = p.app.wstring() + L".old";
+  // An update keeps the replaced version as <app>.previous (the app's "Voltar à versão anterior" uses it).
+  const fs::path old = p.app.wstring() + (o.update ? L".previous" : L".old");
   RemoveTree(staging);
   std::error_code ec;
   fs::create_directories(staging, ec);
@@ -451,7 +481,7 @@ std::wstring Install(const Options& o, Progress& pr) {
     MoveFileExW(old.c_str(), p.app.c_str(), 0);
     return tr(L"Não foi possível colocar a nova versão no lugar.", L"Could not put the new version in place.");
   }
-  RemoveTree(old);
+  if (!o.update) RemoveTree(old);
   RemoveTree(p.app.wstring() + L".failed");
 
   pr.Set(0.90f, tr(L"A registar a aplicação…", L"Registering the app…"));
@@ -496,6 +526,33 @@ std::wstring Install(const Options& o, Progress& pr) {
     fs::remove(p.desktop, ec);
   }
   SetAutostart(o.autostart, exe);
+
+  if (o.update && o.relaunch) {
+    pr.Set(0.97f, tr(L"A abrir a nova versão…", L"Starting the new version…"));
+    std::error_code mec;
+    fs::remove(p.data / L"updates" / (L"started-" + version), mec);
+    LaunchVigil();
+    if (!WaitForStartMarker(p, version, 45000)) {
+      // The new version never reported it started: put the previous one back, nothing of the user's data was touched.
+      Log(L"new version did not start, rolling back");
+      pr.Set(0.97f, tr(L"A repor a versão anterior…", L"Restoring the previous version…"));
+      StopVigil(p);
+      const fs::path failed = p.app.wstring() + L".failed";
+      RemoveTree(failed);
+      if (Retry([&] { return MoveFileExW(p.app.c_str(), failed.c_str(), 0) != 0; }) &&
+          Retry([&] { return MoveFileExW(old.c_str(), p.app.c_str(), 0) != 0; })) {
+        if (!o.from.empty() && RegCreateKeyExW(HKEY_CURRENT_USER, kUninstallKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) == ERROR_SUCCESS) {
+          RegSetString(key, L"DisplayVersion", o.from);
+          RegCloseKey(key);
+        }
+        LaunchVigil();
+        return tr(L"A nova versão não arrancou. Foi reposta a versão anterior e os seus dados não foram alterados.",
+                  L"The new version did not start. The previous version was restored and your data was not changed.");
+      }
+      return tr(L"A nova versão não arrancou e não foi possível repor a anterior. Instale de novo com o ficheiro Vigil-Setup-x64.exe; os seus dados estão intactos.",
+                L"The new version did not start and the previous one could not be restored. Run Vigil-Setup-x64.exe again; your data is intact.");
+    }
+  }
   pr.Set(1.0f, tr(L"Concluído.", L"Done."));
   Log(L"install done");
   return {};
@@ -560,7 +617,8 @@ enum Id { kNone = 0, kPrimary, kSecondary, kToggle1, kToggle2, kClose, kMinimize
 
 struct View {
   Page page = Page::Welcome;
-  std::wstring version, installed, step, error, location;
+  std::wstring version, installed, step, error, location, notes;
+  bool updateMode = false;  // Started by the app (`--update`): no Welcome page, notes, auto-restart.
   float progress = 0;
   bool autostart = false, desktopIcon = false, removeData = false;
   int hover = kNone;
@@ -820,6 +878,12 @@ void Draw(ID2D1RenderTarget* rt, const View& v) {
     if (!ghost.empty()) Button(rt, v, kSecondary, D2D1::RectF(kW - 48 - mw - 12 - gw, by, kW - 48 - mw - 12, by + 46), ghost, Kind::Ghost);
   };
 
+  // "Novidades": the release notes the app passed with --notes (plain text, a few lines).
+  auto notesBlock = [&](float y) {
+    if (v.notes.empty()) return;
+    Text(rt, tr(L"NOVIDADES", L"WHAT'S NEW"), x, y, w, 11, DWRITE_FONT_WEIGHT_SEMI_BOLD, col::gold);
+    Text(rt, v.notes, x, y + 20, w, 13, DWRITE_FONT_WEIGHT_NORMAL, col::soft, false, DWRITE_TEXT_ALIGNMENT_LEADING, 1.1f);
+  };
   switch (v.page) {
     case Page::Welcome: {
       eyebrow(update ? tr(L"ATUALIZAÇÃO", L"UPDATE") : tr(L"INSTALAÇÃO", L"SETUP"));
@@ -845,6 +909,7 @@ void Draw(ID2D1RenderTarget* rt, const View& v) {
       const bool un = v.page == Page::UProgress;
       eyebrow(un ? tr(L"DESINSTALAÇÃO", L"UNINSTALL") : update ? tr(L"ATUALIZAÇÃO", L"UPDATE") : tr(L"INSTALAÇÃO", L"SETUP"));
       title(un ? tr(L"A remover o XDC Vigil", L"Removing XDC Vigil")
+               : v.updateMode ? std::wstring(tr(L"Atualizar de ", L"Update from ")) + v.installed + tr(L" para ", L" to ") + v.version
                : update ? tr(L"A atualizar o XDC Vigil", L"Updating XDC Vigil") : tr(L"A instalar o XDC Vigil", L"Installing XDC Vigil"),
             82);
       const int pct = static_cast<int>(std::lround(v.progress * 100));
@@ -855,12 +920,21 @@ void Draw(ID2D1RenderTarget* rt, const View& v) {
       Text(rt, L"%", x + m.width + 6, 208, 40, 24, DWRITE_FONT_WEIGHT_NORMAL, col::muted, true);
       Bar(rt, x, 276, w, v.progress);
       Text(rt, v.step, x, 298, w, 13.5f, DWRITE_FONT_WEIGHT_NORMAL, col::muted);
+      if (v.updateMode) notesBlock(330);
       break;
     }
     case Page::Done: {
       StateIcon(rt, x + 28, 112, true);
       float y = 168;
       y += title(update ? tr(L"O XDC Vigil foi atualizado", L"XDC Vigil was updated") : tr(L"O XDC Vigil está pronto", L"XDC Vigil is ready"), y) + 10;
+      if (v.updateMode) {
+        y += body(std::wstring(tr(L"Versão ", L"Version ")) + v.version + tr(L" instalada e a funcionar. Os seus servidores e ligações foram mantidos.",
+                                                                              L" installed and running. Your servers and links were kept.")),
+                  y) + 6;
+        notesBlock(y);
+        buttons(L"", tr(L"Concluir", L"Finish"), Kind::Primary);
+        break;
+      }
       body(tr(L"O Vigil fica no topo do ecrã. Clique na barra, ou carregue em Ctrl⁠+⁠Alt⁠+⁠V, para abrir a frota. "
               L"Atualiza-se sozinho a partir das Definições.",
               L"Vigil sits at the top of the screen. Click the strip, or press Ctrl⁠+⁠Alt⁠+⁠V, to open the fleet. "
@@ -872,7 +946,9 @@ void Draw(ID2D1RenderTarget* rt, const View& v) {
     case Page::Error: {
       StateIcon(rt, x + 28, 112, false);
       float y = 168;
-      y += title(tr(L"A instalação não terminou", L"Setup did not finish"), y) + 10;
+      y += title(v.updateMode ? tr(L"A atualização não terminou", L"The update did not finish")
+                              : tr(L"A instalação não terminou", L"Setup did not finish"),
+                 y) + 10;
       y += body(v.error, y) + 10;
       body(tr(L"Nada foi alterado na versão instalada. O registo está em %TEMP%\\vigil-setup.log.",
               L"The installed version was not changed. The log is in %TEMP%\\vigil-setup.log."),
@@ -1002,7 +1078,7 @@ void Click(int id) {
       }
       break;
     case Page::Done:
-      if (id == kPrimary) LaunchVigil();
+      if (id == kPrimary && !v.updateMode) LaunchVigil();
       if (id == kPrimary || id == kSecondary) DestroyWindow(g_app.hwnd);
       break;
     case Page::Error:
@@ -1137,7 +1213,9 @@ int RunWindow(HINSTANCE inst) {
   g_app.dpi = static_cast<float>(dx);
   const int w = static_cast<int>(kW * Scale()), h = static_cast<int>(kH * Scale());
   const RECT& wa = mi.rcWork;
-  const std::wstring caption = g_app.uninstall ? tr(L"Desinstalar o XDC Vigil", L"Uninstall XDC Vigil") : tr(L"Instalar o XDC Vigil", L"Install XDC Vigil");
+  const std::wstring caption = g_app.uninstall ? tr(L"Desinstalar o XDC Vigil", L"Uninstall XDC Vigil")
+                               : g_app.options.update ? tr(L"Atualizar o XDC Vigil", L"Update XDC Vigil")
+                                                      : tr(L"Instalar o XDC Vigil", L"Install XDC Vigil");
   g_app.hwnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, caption.c_str(), WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU,
                                wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, nullptr,
                                nullptr, inst, nullptr);
@@ -1149,6 +1227,7 @@ int RunWindow(HINSTANCE inst) {
   ShowWindow(g_app.hwnd, SW_SHOW);
   UpdateWindow(g_app.hwnd);
   SetForegroundWindow(g_app.hwnd);
+  if (g_app.options.update) StartWork();  // The app already asked the user: go straight to the progress page.
   MSG m;
   while (GetMessageW(&m, nullptr, 0, 0) > 0) {
     TranslateMessage(&m);
@@ -1253,6 +1332,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
 
   const bool silent = has(L"--silent") || has(L"/S") || has(L"/VERYSILENT") || has(L"/SILENT");
   g_app.uninstall = has(L"--uninstall") || !HasPayload();
+  // Update mode: `--update [--from X] [--wait-pid N] [--relaunch] [--notes file]`; keeps the user's autostart / desktop shortcut.
+  Options& uo = g_app.options;
+  uo.update = has(L"--update") && !g_app.uninstall;
+  if (uo.update) {
+    uo.relaunch = has(L"--relaunch");
+    std::wstring notesFile;
+    for (size_t i = 0; i + 1 < args.size(); ++i) {
+      if (args[i] == L"--from") uo.from = args[i + 1];
+      if (args[i] == L"--wait-pid") uo.waitPid = static_cast<DWORD>(_wtoi(args[i + 1].c_str()));
+      if (args[i] == L"--notes") notesFile = args[i + 1];
+    }
+    const Paths up = GetPaths();
+    uo.autostart = AutostartSet();
+    uo.desktopIcon = fs::exists(up.desktop);
+    if (!notesFile.empty()) {
+      std::ifstream nf(fs::path(notesFile), std::ios::binary);
+      std::string raw((std::istreambuf_iterator<char>(nf)), std::istreambuf_iterator<char>());
+      if (raw.size() > 600) raw.resize(600);
+      g_app.view.notes = Wide(raw);
+    }
+  }
   const Paths p = GetPaths();
   if (g_app.uninstall && !fs::exists(p.app) && RegString(HKEY_CURRENT_USER, kUninstallKey, L"DisplayVersion").empty() && !silent) {
     // Nothing installed and no payload: still offer the uninstall screen (it cleans leftovers).
@@ -1282,6 +1382,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     v.autostart = AutostartSet();
     v.desktopIcon = fs::exists(p.desktop);
     v.page = Page::Welcome;
+    if (g_app.options.update) {
+      v.updateMode = true;
+      if (!g_app.options.from.empty()) v.installed = g_app.options.from;
+      if (v.installed.empty()) v.installed = L"?";  // Only so the screens read as an update.
+      v.page = Page::Progress;
+    }
   }
   const int rc = RunWindow(inst);
   if (g_app.uninstall && v.page == Page::UDone && Lower(SelfPath().wstring()) == Lower(p.uninstallExe.wstring())) ScheduleSelfDelete(p);

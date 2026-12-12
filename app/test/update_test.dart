@@ -69,6 +69,13 @@ void main() {
     expect(releaseDownloadPrefix, startsWith('https://github.com/X-Delta-Core/xdc-vigil.server/releases/download/'));
   });
 
+  test('release notes become short plain text', () {
+    final t = Updater.cleanNotes('## Novidades\r\n- **Atualização** [melhor](https://x.test)\n\n* `Nada` perdido\n${'a' * 600}');
+    expect(t.split('\n').take(3), ['Novidades', '• Atualização melhor', '• Nada perdido']);
+    expect(t.length, lessThanOrEqualTo(500));
+    expect(t, endsWith('…'));
+  });
+
   test('Windows install script swaps the folder, keeps the previous version and starts the new one', () async {
     final f = await _fixture(true);
     final script = await writeInstallScript(
@@ -78,7 +85,11 @@ void main() {
       executable: '${f.target.path}\\vigil.cmd',
       marker: f.marker,
       pid: await _exitedPid(),
+      // With a version the script also updates the uninstall entry; that block once broke the script's syntax
+      // (glued to the previous line), so the real app, which always passes a version, never installed anything.
+      version: '9.9.9',
     );
+    expect(File(script.args.last).readAsStringSync(), matches(RegExp(r"new version started'\r?\n")));
     final r = await Process.run(script.command, script.args);
     final why = _diag(r, f.dir);
     expect(r.exitCode, 0, reason: why);
